@@ -24,7 +24,7 @@
   #hud #score { font-size: 28px; font-weight: 800; }
   #hud > div { flex: 1; display: flex; } #hud > div:nth-child(2) { justify-content: center; } #hud > div:last-child { justify-content: flex-end; }
   .corn { display: inline-flex; align-items: center; gap: 6px; }
-  .corn::before { content: ''; width: 11px; height: 19px; border-radius: 50%; background: var(--yellow); border-bottom: 5px solid var(--green); box-sizing: border-box; }
+  .corn::before { content: ''; width: 11px; height: 19px; border-radius: 50%; background: #f2c14e; border-bottom: 5px solid #5ca838; box-sizing: border-box; }
   #progress { flex-direction: column; gap: 6px; font-size: 16px; }
   #bar { width: 210px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 22%, transparent); overflow: hidden; }
   #fill { height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .2s; }
@@ -363,9 +363,14 @@ const V3 = THREE.Vector3, { clamp, damp, lerp } = THREE.MathUtils;
 const fx = (a = 1, b = 0) => b + Math.random() * (a - b);          // looks only, so it can't disturb a seeded round
 const rnd = (a, b) => a + random() * (b - a), rint = (a, b) => Math.floor(rnd(a, b + 1)), any = list => list[Math.floor(random() * list.length)];
 
-// ---- Colour: everything is mixed from the theme -----------------------------------------------
+// ---- Colour: fixed vibrant natural palette (independent of desktop theme) ----------------------
+const COLORS = {
+  foreground: '#f2f4f8', muted: '#5c667a',
+  red: '#e84848', green: '#72c44a', yellow: '#f2c14e', blue: '#4d96e8',
+  magenta: '#b86ce6', cyan: '#46bdd4', orange: '#ec7c34',
+};
 const WHITE = new THREE.Color('#ffffff'), BLACK = new THREE.Color('#000000');
-const c = (name, shade = 0) => new THREE.Color(PALETTE[name]).lerp(shade > 0 ? WHITE : BLACK, Math.abs(shade));
+const c = (name, shade = 0) => new THREE.Color(COLORS[name]).lerp(shade > 0 ? WHITE : BLACK, Math.abs(shade));
 const mix = (a, b, t) => a.clone().lerp(b, t);
 const white = c('foreground', 0.93), ink = c('blue', -0.93), grey = mix(c('muted'), WHITE, 0.3), steel = mix(c('muted'), WHITE, 0.55);
 const glass = mix(c('cyan', 0.45), c('blue'), 0.25), brown = mix(c('orange', -0.6), c('yellow', -0.6), 0.5), orange = mix(c('orange'), c('yellow'), 0.45), leaf = c('green', -0.35);
@@ -523,22 +528,69 @@ const PROPS = {
     B(0.38, 0.46, 0.34, c('yellow', 0.55), 0, 0.9, 0.24), B(0.15, 0.1, 0.2, orange, 0, 0.87, 0.49), B(0.07, 0.14, 0.2, red, 0, 1.18, 0.22), [0, 1, 2, 3, 4].map(i => S(0.06, 0.06, 0.03, c('red', 0.2), 0.2 + Math.cos(i * 1.257) * 0.07, 1.14 + Math.sin(i * 1.257) * 0.07, 0.36)), S(0.04, 0.04, 0.04, yel, 0.2, 1.14, 0.38), [0, 1, 2, 3, 4, 5, 6, 7].map(i => S(0.08, 0.07, 0.08, i % 2 ? c('red', 0.2) : white, Math.cos(i * 0.785) * 0.24, 0.72, 0.22 + Math.sin(i * 0.785) * 0.21))],
   magazine: () => [[1, -1].map(s => [B(0.3, 0.42, 0.025, c('red', 0.05), s * 0.14, 0, 0, 0, s * 0.3), B(0.28, 0.39, 0.025, white, s * 0.137, 0, 0.018, 0, s * 0.3), [0.1, 0, -0.1].map(y => B(0.2, 0.025, 0.015, grey, s * 0.135, y, 0.036, 0, s * 0.3))]), S(0.08, 0.1, 0.02, yel, -0.15, 0.02, -0.035), B(0.2, 0.05, 0.02, white, -0.15, 0.15, -0.035)],
   cowsign: () => [CY(0.04, 0.05, 1.1, white, 0, 0.55, 0), B(0.62, 0.62, 0.06, ink, 0, 1.2, 0, 0, 0, Math.PI / 4), B(0.55, 0.55, 0.08, yel, 0, 1.2, 0, 0, 0, Math.PI / 4), B(0.34, 0.17, 0.04, ink, -0.03, 1.2, 0.05), B(0.13, 0.13, 0.04, ink, 0.19, 1.27, 0.05), [-0.16, -0.06, 0.02, 0.1].map(x => B(0.04, 0.13, 0.04, ink, x, 1.07, 0.05)), [0.14, 0.25].map(x => CO(0.025, 0.1, ink, x, 1.37, 0.05))],
+  gullsign: () => [CY(0.04, 0.05, 1.15, brown, 0, 0.58, 0), B(0.66, 0.66, 0.06, red, 0, 1.22, 0, 0, 0, Math.PI / 4), B(0.54, 0.54, 0.08, yel, 0, 1.22, 0, 0, 0, Math.PI / 4), S(0.17, 0.09, 0.04, white, -0.02, 1.19, 0.05), S(0.09, 0.09, 0.04, white, 0.12, 1.27, 0.05), CO(0.04, 0.14, orange, 0.23, 1.26, 0.05, 0, 0, -Math.PI / 2), B(0.24, 0.06, 0.04, ink, -0.08, 1.29, 0.06, 0, 0, 0.55), B(0.22, 0.05, 0.04, ink, -0.1, 1.13, 0.06, 0, 0, -0.3)],
+  gull: () => [S(0.42, 0.23, 0.24, white, 0, 0, 0), S(0.32, 0.13, 0.22, steel, -0.06, 0.13, 0), B(0.28, 0.05, 0.24, white, -0.44, 0.04, 0, 0, 0, 0.14), B(0.09, 0.055, 0.23, ink, -0.54, 0.055, 0, 0, 0, 0.14), S(0.19, 0.17, 0.17, white, 0.44, 0.15, 0), CO(0.065, 0.28, yel, 0.69, 0.13, 0, 0, 0, -Math.PI / 2), S(0.028, 0.028, 0.028, red, 0.72, 0.1, 0), [1, -1].flatMap(z => [S(0.036, 0.04, 0.03, ink, 0.5, 0.2, z * 0.135), B(0.11, 0.026, 0.03, ink, 0.5, 0.25, z * 0.145, 0, 0, -0.35), B(0.18, 0.04, 0.07, orange, -0.22, -0.19, z * 0.08, 0, 0, 0.28)])],
+  gullfry: () => PROPS.gull().concat([B(0.055, 0.055, 0.4, yel, 0.72, 0.11, 0, 0.14)]),
+  gullwingR: () => [B(0.28, 0.045, 0.42, steel, -0.02, 0, 0.21), B(0.1, 0.05, 0.42, white, 0.09, 0.005, 0.21), B(0.22, 0.04, 0.36, ink, -0.06, -0.03, 0.56, 0.22)],
+  gullwingL: () => [B(0.28, 0.045, 0.42, steel, -0.02, 0, -0.21), B(0.1, 0.05, 0.42, white, 0.09, 0.005, -0.21), B(0.22, 0.04, 0.36, ink, -0.06, -0.03, -0.56, -0.22)],
+  yetisign: () => [CY(0.04, 0.05, 1.15, brown, 0, 0.58, 0), B(0.66, 0.66, 0.06, ink, 0, 1.22, 0, 0, 0, Math.PI / 4), B(0.55, 0.55, 0.08, yel, 0, 1.22, 0, 0, 0, Math.PI / 4), S(0.14, 0.19, 0.04, blu, 0, 1.15, 0.05), [-0.12, -0.04, 0.04, 0.12].map((x, i) => S(0.042, 0.052, 0.04, blu, x, 1.37 - Math.abs(i - 1.5) * 0.025, 0.05))],
+  yeti: () => { const fur = white, shade = mix(white, c('cyan'), 0.32), skin = mix(c('blue', -0.2), c('cyan', -0.1), 0.4); return [
+    S(0.62, 0.72, 0.7, fur, 0.08, 1.38, 0), S(0.48, 0.38, 0.56, fur, -0.04, 0.88, 0), S(0.46, 0.48, 0.54, shade, -0.26, 1.54, 0),
+    [1, -1].flatMap(s => [S(0.36, 0.34, 0.34, shade, 0.16, 1.72, s * 0.48), CO(0.075, 0.3, mix(c('blue'), white, 0.45), 0.42, 2.28, s * 0.28, s * 0.55), S(0.065, 0.065, 0.06, yel, 0.77, 2.02, s * 0.13), S(0.032, 0.032, 0.032, red, 0.82, 2.02, s * 0.13), CO(0.04, 0.12, white, 0.81, 1.88, s * 0.09, Math.PI), CO(0.036, 0.1, white, 0.81, 1.76, s * 0.065)]),
+    S(0.4, 0.42, 0.42, fur, 0.46, 1.98, 0), CO(0.24, 0.38, fur, 0.38, 2.38, 0, 0, 0, 0.25),
+    B(0.28, 0.38, 0.42, skin, 0.64, 1.95, 0), B(0.24, 0.11, 0.48, fur, 0.72, 2.12, 0, 0, 0, -0.22), B(0.14, 0.19, 0.3, ink, 0.75, 1.82, 0)]; },
+  yetiArm: () => { const fur = white, shade = mix(white, c('cyan'), 0.32), skin = mix(c('blue', -0.2), c('cyan', -0.1), 0.4); return [
+    B(0.32, 0.58, 0.3, shade, 0.06, -0.22, 0, 0, 0, 0.25), B(0.3, 0.52, 0.28, fur, 0.26, -0.62, 0, 0, 0, 0.55),
+    S(0.22, 0.21, 0.22, skin, 0.46, -0.84, 0), [-0.09, 0, 0.09].map(z => CO(0.035, 0.14, white, 0.62, -0.9, z, 0, 0, -1.1))]; },
+  yetiLeg: () => { const fur = white, skin = mix(c('blue', -0.2), c('cyan', -0.1), 0.4); return [
+    B(0.36, 0.62, 0.34, fur, 0, -0.32, 0), B(0.58, 0.18, 0.34, skin, 0.14, -0.72, 0), [-0.1, 0, 0.1].map(z => S(0.06, 0.06, 0.055, skin, 0.45, -0.74, z))]; },
+  sledsign: () => [CY(0.045, 0.06, 1.35, steel, 0, 0.68, 0), B(0.68, 0.26, 0.12, ink, 0, 0.92, 0.02), B(0.54, 0.54, 0.06, ink, 0, 1.38, 0, 0, 0, Math.PI / 4), B(0.45, 0.45, 0.08, yel, 0, 1.38, 0, 0, 0, Math.PI / 4), B(0.28, 0.1, 0.05, red, -0.03, 1.38, 0.05), CO(0.07, 0.14, red, 0.16, 1.38, 0.05, 0, 0, -Math.PI / 2)],
+  rocketsled: () => [
+    // Sled deck & curved runners
+    B(2.45, 0.14, 0.86, steel, 0, 0.24, 0),
+    [0.36, -0.36].flatMap(z => [B(2.55, 0.08, 0.09, white, 0.04, 0.08, z), B(0.46, 0.08, 0.09, white, 1.38, 0.17, z, 0, 0, 0.42), B(0.08, 0.16, 0.08, grey, 0.75, 0.16, z), B(0.08, 0.16, 0.08, grey, -0.85, 0.16, z)]),
+    // Main horizontal rocket booster & side boosters
+    CY(0.28, 0.32, 2.2, white, -0.25, 0.56, 0, 0, 0, Math.PI / 2),
+    CO(0.28, 0.68, red, 1.18, 0.56, 0, 0, 0, -Math.PI / 2),
+    CY(0.295, 0.295, 0.16, red, 0.55, 0.56, 0, 0, 0, Math.PI / 2),
+    CY(0.315, 0.315, 0.16, red, -0.85, 0.56, 0, 0, 0, Math.PI / 2),
+    CY(0.22, 0.3, 0.26, ink, -1.45, 0.56, 0, 0, 0, Math.PI / 2),
+    B(0.55, 0.54, 0.06, red, -1.05, 0.9, 0),
+    [0.42, -0.42].flatMap(z => [CY(0.16, 0.18, 1.35, red, -0.5, 0.44, z, 0, 0, Math.PI / 2), CO(0.16, 0.36, yel, 0.35, 0.44, z, 0, 0, -Math.PI / 2), CY(0.13, 0.18, 0.16, ink, -1.24, 0.44, z, 0, 0, Math.PI / 2)]),
+    // Cow straddling the rocket with space collar & red goggles/bandana!
+    ...cowParts().flat(3).map(p => place(p.geometry, p.color, 0.08, 0.58, 0)),
+    TO(0.3, 0.055, steel, 0.6, 1.58, 0, 0, Math.PI / 2),
+    B(0.45, 0.05, 0.05, brown, 0.95, 1.25, 0.28, 0, 0, -0.55), B(0.45, 0.05, 0.05, brown, 0.95, 1.25, -0.28, 0, 0, -0.55),
+  ],
+  sledflame: () => [CO(0.32, 1.45, orange, -0.72, 0, 0, 0, 0, Math.PI / 2), CO(0.2, 0.95, yel, -0.48, 0, 0, 0, 0, Math.PI / 2), [0.42, -0.42].map(z => CO(0.16, 0.85, orange, -0.3, -0.12, z, 0, 0, Math.PI / 2))],
+  pterosign: () => [CY(0.045, 0.06, 1.2, brown, 0, 0.6, 0), B(0.68, 0.68, 0.06, ink, 0, 1.24, 0, 0, 0, Math.PI / 4), B(0.56, 0.56, 0.08, yel, 0, 1.24, 0, 0, 0, Math.PI / 4), B(0.46, 0.08, 0.04, red, 0, 1.27, 0.05, 0, 0, 0.2), B(0.46, 0.08, 0.04, red, 0, 1.21, 0.05, 0, 0, -0.25), CO(0.06, 0.22, ink, 0.18, 1.26, 0.06, 0, 0, -Math.PI / 2), CO(0.05, 0.2, ink, -0.12, 1.33, 0.06, 0, 0, 1.2)],
+  ptero: () => { const hide = mix(c('orange', -0.15), c('red', -0.15), 0.45), mem = c('yellow', -0.1), beak = c('yellow', 0.25); return [
+    S(0.56, 0.26, 0.3, hide, -0.05, 0.04, 0), S(0.44, 0.16, 0.24, mem, -0.02, -0.1, 0), CO(0.14, 0.46, hide, -0.68, 0.04, 0, 0, 0, Math.PI / 2),
+    CY(0.13, 0.16, 0.44, hide, 0.56, 0.16, 0, 0, 0, -1.15), S(0.24, 0.19, 0.2, hide, 0.82, 0.26, 0),
+    CO(0.14, 0.88, red, 0.42, 0.46, 0, 0, 0, 1.22), CO(0.11, 0.84, beak, 1.38, 0.22, 0, 0, 0, -Math.PI / 2), CO(0.075, 0.66, orange, 1.28, 0.11, 0, 0, 0, -1.78),
+    [1, -1].flatMap(z => [S(0.05, 0.05, 0.04, yel, 0.88, 0.31, z * 0.17), S(0.026, 0.032, 0.03, ink, 0.91, 0.31, z * 0.195), CY(0.055, 0.04, 0.48, hide, -0.58, -0.16, z * 0.14, 0, 0, 1.15), B(0.16, 0.05, 0.12, beak, -0.8, -0.26, z * 0.14)])]; },
+  pteroWingR: () => { const hide = mix(c('orange', -0.15), c('red', -0.15), 0.45), mem = c('yellow', -0.1); return [
+    B(0.32, 0.07, 0.92, hide, 0.14, 0, 0.46), B(0.62, 0.04, 0.86, mem, -0.16, -0.02, 0.44),
+    B(0.36, 0.045, 0.86, hide, -0.04, -0.05, 1.18, 0.22), CO(0.045, 0.18, white, 0.34, 0.02, 0.88, 0, 0, -Math.PI / 2)]; },
+  pteroWingL: () => { const hide = mix(c('orange', -0.15), c('red', -0.15), 0.45), mem = c('yellow', -0.1); return [
+    B(0.32, 0.07, 0.92, hide, 0.14, 0, -0.46), B(0.62, 0.04, 0.86, mem, -0.16, -0.02, -0.44),
+    B(0.36, 0.045, 0.86, hide, -0.04, -0.05, -1.18, -0.22), CO(0.045, 0.18, white, 0.34, 0.02, -0.88, 0, 0, -Math.PI / 2)]; },
   signal: () => [CY(0.04, 0.05, 1.3, white, 0, 0.65, 0), B(0.6, 0.12, 0.04, white, 0, 1.15, 0.03, 0, 0, 0.7), B(0.6, 0.12, 0.04, red, 0, 1.15, 0.05, 0, 0, -0.7), B(0.62, 0.26, 0.1, ink, 0, 0.8, 0.02)],
 };
 
 // ---- Worlds ------------------------------------------------------------------------------------
 const WORLDS = [
-  { name: "Old MacCluck's Farm", hint: 'Hear a rumble? Let the bulls go first!', stampede: true, ground: [c('green', -0.18), c('green', -0.26)], road: mix(c('orange', -0.5), c('yellow', -0.5), 0.5), dash: c('yellow', -0.3), water: c('blue', -0.15), sky: c('cyan', 0.3), fleck: c('yellow', 0.3),
+  { name: "Old MacCluck's Farm", hint: 'Hear a rumble? Let the bulls go first!', stampede: true, steam: true, ground: [c('green', -0.18), c('green', -0.26)], road: mix(c('orange', -0.5), c('yellow', -0.5), 0.5), dash: c('yellow', -0.3), water: c('blue', -0.15), sky: c('cyan', 0.3), fleck: c('yellow', 0.3),
     block: ['bale', 'tree', 'apple', 'pumpkin', 'scarecrow'], outer: ['tree', 'apple', 'tree', 'bale'], cars: ['tractor', 'pickup', 'hay'], ride: 'log', pad: 'lily', landmark: 'barn', train: red, air: { color: c('yellow', 0.5), vy: 0.15, size: 0.09 }, root: 262, tempo: 0.19 },
   { name: 'Cluck York City', hint: 'Honk honk! Look both ways!', ground: [steel, mix(steel, BLACK, 0.1)], road: c('muted', -0.35), dash: yel, water: c('blue', -0.45), sky: c('blue', 0.2), fleck: grey,
     block: ['hydrant', 'bin', 'hotdog', 'citytree'], outer: ['tower1', 'tower2', 'tower3'], wide: true, cars: ['taxi', 'bus', 'icecream'], ride: 'barge', pad: 'crate', landmark: 'skyscraper', train: steel, air: { color: white, vy: -0.4, size: 0.08 }, root: 220, tempo: 0.17 },
-  { name: 'Beaky Beach', hint: 'The crabs are grumpy today.', ground: [c('yellow', 0.35), c('yellow', 0.26)], road: c('yellow', -0.22), dash: c('yellow', 0.2), water: mix(c('cyan', 0.2), c('blue'), 0.25), sky: c('cyan', 0.5), fleck: white,
+  { name: 'Beaky Beach', hint: 'Watch for shadows — the seagulls want fries!', gulls: true, ground: [c('yellow', 0.35), c('yellow', 0.26)], road: c('yellow', -0.22), dash: c('yellow', 0.2), water: mix(c('cyan', 0.2), c('blue'), 0.25), sky: c('cyan', 0.5), fleck: white,
     block: ['umbrella', 'castle', 'bucket', 'palm'], outer: ['palm', 'umbrella', 'palm', 'castle'], cars: ['buggy', 'crab', 'ball'], ride: 'surfboard', pad: 'ring', landmark: 'lighthouse', train: c('cyan'), air: { color: white, vy: 0.1, size: 0.07 }, root: 294, tempo: 0.2 },
-  { name: 'Frosty Feathers', hint: 'Brrr-ock brrr-ock!', ground: [mix(white, c('blue'), 0.24), mix(white, c('blue'), 0.33)], road: mix(c('blue', 0.35), c('muted'), 0.45), dash: white, water: c('blue', -0.5), sky: mix(white, c('blue'), 0.35), fleck: mix(white, c('cyan'), 0.4),
+  { name: 'Frosty Feathers', hint: 'Giant footprints? Watch out for the Yeti!', yeti: true, ground: [mix(white, c('blue'), 0.24), mix(white, c('blue'), 0.33)], road: mix(c('blue', 0.35), c('muted'), 0.45), dash: white, water: c('blue', -0.5), sky: mix(white, c('blue'), 0.35), fleck: mix(white, c('cyan'), 0.4),
     block: ['pine', 'snowman', 'iceblock', 'snowrock'], outer: ['pine', 'pine', 'snowrock'], cars: ['plow', 'penguin', 'snowball'], ride: 'floe', pad: 'ice', landmark: 'igloo', train: grn, air: { color: white, vy: -1.3, size: 0.14 }, root: 330, tempo: 0.18 },
-  { name: 'Cluckassic Park', hint: 'Chickens ARE dinosaurs. Go say hi!', ground: [mix(c('green', -0.5), c('cyan', -0.5), 0.3), mix(c('green', -0.57), c('cyan', -0.57), 0.3)], road: mix(c('orange', -0.6), c('green', -0.6), 0.3), dash: c('green', -0.4), water: mix(c('green', -0.2), c('cyan', -0.1), 0.6), sky: c('green', -0.4), fleck: c('magenta', 0.1),
+  { name: 'Cluckassic Park', hint: 'Eyes on the sky — watch for pterodactyl shadows!', ptero: true, ground: [mix(c('green', -0.5), c('cyan', -0.5), 0.3), mix(c('green', -0.57), c('cyan', -0.57), 0.3)], road: mix(c('orange', -0.6), c('green', -0.6), 0.3), dash: c('green', -0.4), water: mix(c('green', -0.2), c('cyan', -0.1), 0.6), sky: c('green', -0.4), fleck: c('magenta', 0.1),
     block: ['fern', 'dinoegg', 'mossrock', 'jungletree'], outer: ['jungletree', 'fern', 'palm', 'jungletree'], cars: ['rex', 'trike', 'jeep'], ride: 'turtles', pad: 'lily', landmark: 'volcano', train: orange, air: { color: c('yellow', 0.4), vy: 0.3, size: 0.12 }, root: 196, tempo: 0.16 },
-  { name: 'The Moooon', hint: 'One small hop for a chicken...', ground: [mix(c('muted', 0.35), c('magenta'), 0.15), mix(c('muted', 0.25), c('magenta'), 0.15)], road: mix(c('muted', -0.3), c('magenta', -0.4), 0.4), dash: c('magenta'), water: mix(ink, c('magenta', -0.7), 0.4), sky: mix(ink, c('magenta', -0.7), 0.3), fleck: c('muted', -0.05), stars: true,
+  { name: 'The Moooon', hint: 'Watch the launch rails — the cows found a rocket sled!', sled: true, ground: [mix(c('muted', 0.35), c('magenta'), 0.15), mix(c('muted', 0.25), c('magenta'), 0.15)], road: mix(c('muted', -0.3), c('magenta', -0.4), 0.4), dash: c('magenta'), water: mix(ink, c('magenta', -0.7), 0.4), sky: mix(ink, c('magenta', -0.7), 0.3), fleck: c('muted', -0.05), stars: true,
     block: ['moonrock', 'alien', 'flag', 'crystal'], outer: ['moonrock', 'crystal', 'moonrock'], cars: ['ufo', 'rover', 'cow'], ride: 'meteor', pad: 'satellite', landmark: 'rocket', train: mag, air: { color: white, vy: 0.2, size: 0.08 }, root: 247, tempo: 0.15 },
 ];
 const worldAt = n => WORLDS[n % WORLDS.length];
@@ -668,7 +720,7 @@ function music() {
 const look = { chicken: 0, hat: 1, level: 0 };
 let unlocked = 0, level = 0, world = WORLDS[0], rows = [], finishRow = 0, T = 0, lives = 3, corn = 0, phase = 'play', phaseTime = 0, furthest = 0, killer = '', jokeNumber = 0;
 let story = null, hearts;
-let levelRoot, chicken, halo, parts = {}, egg, flyingHat, feathers, puffs, bits, air, edges, chicks = [], lamps;
+let levelRoot, chicken, halo, parts = {}, egg, flyingHat, feathers, puffs, bits, air, edges, chicks = [], lamps, gullShadow, pteroShadow;
 const me = { x: 0, row: 0, fromX: 0, fromRow: 0, toX: 0, toRow: 0, t: 1, ride: null, offset: 0, facing: 0, turn: 0, squash: 0, idle: 0, rest: 0, held: 0, queue: null, safe: { x: 0, row: 0 }, flap: 0 };
 const eye = new V3(0, 10, 10), aim = new V3(), offset = new V3(0, 12, 10);
 const menu = () => state === 'title' || (state === 'help' && _helpFrom === 'title');
@@ -821,6 +873,22 @@ function strip(type, i) {
     if (type === 'trail') { const dirt = mix(world.road, c('yellow', 0.2), 0.45), print = mix(dirt, BLACK, 0.35); return [F(70, 0.5, 1.02, dirt, 0, -0.3, 0),
       Array.from({ length: 44 }, (_, j) => { const x = j * 0.8 - 17, z = ((j * 0.37 + variant * 0.2) % 0.7) - 0.35; return [F(0.13, 0.02, 0.06, print, x, -0.043, z - 0.045), F(0.13, 0.02, 0.06, print, x, -0.043, z + 0.045)]; }),
       [-9.3, -3.4, 2.6, 7.7].map((x, j) => [CY(0.16, 0.19, 0.06, brown, x + variant, -0.03, 0.3 - j * 0.2), CY(0.09, 0.13, 0.06, brown, x + variant, 0.02, 0.3 - j * 0.2)])]; }
+    if (type === 'gulls') { const sand = mix(world.ground[0], world.road, 0.45); return [F(70, 0.5, 1.02, sand, 0, -0.3, 0),
+      [0.45, -0.45].map(z => F(70, 0.025, 0.07, mix(world.road, BLACK, 0.12), 0, -0.042, z)),
+      Array.from({ length: 34 }, (_, j) => { const x = ((j * 4.37 + variant * 2.9) % 30) - 15, z = ((j * 0.41 + variant * 0.17) % 0.72) - 0.36; return F(0.24, 0.03, 0.048, j % 5 ? yel : white, x, -0.032, z, 0, j * 1.1); }),
+      [-8.5, -1.8, 4.9].map((x, j) => [B(0.22, 0.12, 0.18, red, x + variant * 0.6, -0.01, (j % 2 ? 0.22 : -0.22), 0, j * 1.3, 0.25), B(0.2, 0.05, 0.16, white, x + variant * 0.6, 0.04, (j % 2 ? 0.22 : -0.22), 0, j * 1.3, 0.25), F(0.22, 0.03, 0.045, yel, x + variant * 0.6 + 0.18, -0.032, (j % 2 ? 0.22 : -0.22), 0, 0.4)])]; }
+    if (type === 'yeti') { const snow = mix(world.ground[0], c('blue', -0.12), 0.34), print = mix(c('blue', -0.38), c('cyan', -0.25), 0.4); return [F(70, 0.5, 1.02, snow, 0, -0.3, 0),
+      [0.45, -0.45].map(z => F(70, 0.04, 0.08, white, 0, -0.035, z)),
+      Array.from({ length: 24 }, (_, j) => { const x = j * 1.5 - 17 + variant * 0.25, z = j % 2 ? 0.17 : -0.17; return [F(0.46, 0.022, 0.24, print, x, -0.042, z), [-0.08, 0, 0.08].map(tz => F(0.11, 0.022, 0.06, print, x + 0.31, -0.042, z + tz))]; }),
+      [-9, -2.5, 4.2, 9.5].map((x, j) => R(0.11, mix(white, c('cyan'), 0.5), x + variant * 0.4, -0.01, j % 2 ? 0.39 : -0.39))]; }
+    if (type === 'sled') { const scorch = mix(world.road, ink, 0.45); return [F(70, 0.5, 1.02, scorch, 0, -0.3, 0),
+      F(70, 0.02, 0.32, mix(scorch, ink, 0.55), 0, -0.045, 0),
+      [0.36, -0.36].map(z => F(70, 0.06, 0.07, steel, 0, -0.02, z)),
+      Array.from({ length: 34 }, (_, j) => [0.46, -0.46].map(z => F(0.45, 0.025, 0.07, j % 2 ? yel : ink, j * 1.1 - 18, -0.042, z)))]; }
+    if (type === 'ptero') { const clay = mix(world.ground[0], c('orange', -0.52), 0.45), bone = mix(white, c('yellow', 0.3), 0.25); return [F(70, 0.5, 1.02, clay, 0, -0.3, 0),
+      [0.45, -0.45].map(z => F(70, 0.03, 0.08, mix(clay, BLACK, 0.25), 0, -0.042, z)),
+      Array.from({ length: 24 }, (_, j) => { const x = ((j * 5.73 + variant * 3.1) % 30) - 15, z = ((j * 0.43 + variant * 0.19) % 0.72) - 0.36; return [F(0.28, 0.032, 0.055, bone, x, -0.03, z, 0, j * 0.9), S(0.05, 0.03, 0.05, bone, x + 0.14, -0.03, z), S(0.05, 0.03, 0.05, bone, x - 0.14, -0.03, z)]; }),
+      [-7.8, -1.2, 5.4].map((x, j) => [S(0.18, 0.1, 0.16, bone, x + variant * 0.5, -0.01, j % 2 ? 0.2 : -0.2), [-0.07, 0.07].map(z => S(0.04, 0.04, 0.04, ink, x + variant * 0.5 + 0.11, 0.02, (j % 2 ? 0.2 : -0.2) + z))])]; }
     if (type === 'finish') return [F(70, 0.6, 1.02, world.ground[0], 0, -0.3, 0), Array.from({ length: 26 }, (_, j) => [0, 1].map(k => F(0.5, 0.04, 0.5, (j + k) % 2 ? white : ink, j * 0.5 - 6.25, 0.01, k * 0.5 - 0.25)))];
     const waves = world.stars ? scatter(34).map(([x, z], j) => F(j % 4 ? 0.05 : 0.1, 0.02, j % 4 ? 0.05 : 0.1, j % 3 ? white : yel, x, -0.39, z)) : scatter(20).map(([x, z], j) => F(0.35 + (j % 3) * 0.15, 0.02, 0.045, mix(world.water, WHITE, 0.35), x, -0.395, z));
     return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0), waves];
@@ -873,13 +941,30 @@ function buildLevel(n) {
     if (type === last && random() < 0.6) type = type === 'road' ? 'water' : 'road';
     last = type;
     for (let i = 0; i < (type === 'water' ? Math.min(size, 4) : size); i++) plan.push(type);
-    if (n > 0 && g > 0 && random() < 0.28 + n * 0.04) plan.push('rail');
+    if (n > 0 && g > 0 && random() < 0.28 + n * 0.04) plan.push(world.gulls ? 'gulls' : world.yeti ? 'yeti' : world.sled ? 'sled' : world.ptero ? 'ptero' : 'rail');
     plan.push('grass');
     if (random() < 0.6 - n * 0.06) plan.push('grass');
   }
   if (world.stampede) {
     const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
     if (roads.length) plan[any(roads)] = 'trail'; else plan.push('trail', 'grass');
+  }
+  if (world.steam && !plan.includes('rail')) plan.splice(Math.max(5, Math.floor(plan.length * 0.6)), 0, 'grass', 'rail', 'grass');
+  if (world.gulls && !plan.includes('gulls')) {
+    const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
+    if (roads.length) plan[any(roads)] = 'gulls'; else plan.push('gulls', 'grass');
+  }
+  if (world.yeti && !plan.includes('yeti')) {
+    const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
+    if (roads.length) plan[any(roads)] = 'yeti'; else plan.push('yeti', 'grass');
+  }
+  if (world.sled && !plan.includes('sled')) {
+    const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
+    if (roads.length) plan[any(roads)] = 'sled'; else plan.push('sled', 'grass');
+  }
+  if (world.ptero && !plan.includes('ptero')) {
+    const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
+    if (roads.length) plan[any(roads)] = 'ptero'; else plan.push('ptero', 'grass');
   }
   finishRow = plan.length;
   plan.push('finish');
@@ -938,9 +1023,39 @@ function buildLevel(n) {
       }
     } else if (type === 'rail') {
       dir = -dir;
-      row.period = rnd(5.5, 8); row.shift = rnd(1, 4); row.dir = dir; row.rung = 0;
-      const key = `train-${n % WORLDS.length}`;
-      row.train = model(key, () => [0, 1, 2, 3].map(k => [B(4.6, 1.15, 0.84, k === 3 ? world.train : mix(world.train, WHITE, 0.25), k * 4.8 - 7.2, 0.75, 0), [-1.5, -0.5, 0.5, 1.5].map(x => B(0.6, 0.4, 0.88, glass, k * 4.8 - 7.2 + x, 0.95, 0)), B(4.62, 0.12, 0.88, white, k * 4.8 - 7.2, 0.5, 0), B(4.4, 0.2, 0.6, ink, k * 4.8 - 7.2, 0.14, 0)]).concat([[B(0.5, 0.8, 0.7, world.train, 9.55, 0.6, 0), S(0.1, 0.14, 0.14, c('yellow', 0.5), 9.82, 0.6, 0)]]));
+      row.period = rnd(5.5, 8); row.shift = rnd(1, 4); row.dir = dir; row.rung = 0; row.steam = !!world.steam;
+      const key = row.steam ? 'train-steam' : `train-${n % WORLDS.length}`;
+      const wheelPair = (x, r = 0.24, hub = red) => [0.4, -0.4].flatMap(z => [CY(r, r, 0.1, ink, x, r + 0.04, z, Math.PI / 2), CY(r * 0.55, r * 0.55, 0.12, hub, x, r + 0.04, z, Math.PI / 2)]);
+      row.train = model(key, row.steam ? () => [
+        // Classic steam locomotive (front: x ~ +4.7 to +9.85)
+        B(4.45, 0.26, 0.76, ink, 7.1, 0.38, 0),
+        CY(0.42, 0.42, 3.25, ink, 7.75, 0.88, 0, 0, 0, Math.PI / 2),
+        [6.6, 7.6, 8.6].map(x => CY(0.44, 0.44, 0.09, yel, x, 0.88, 0, 0, 0, Math.PI / 2)),
+        CY(0.24, 0.14, 0.72, ink, 8.75, 1.56, 0), CY(0.27, 0.23, 0.1, yel, 8.75, 1.93, 0),
+        S(0.24, 0.24, 0.24, yel, 7.35, 1.32, 0), CO(0.14, 0.24, yel, 8.1, 1.39, 0),
+        CY(0.18, 0.18, 0.18, ink, 9.4, 0.92, 0, 0, 0, Math.PI / 2), S(0.15, 0.15, 0.15, c('yellow', 0.5), 9.52, 0.92, 0),
+        CO(0.5, 0.68, red, 9.6, 0.28, 0, 0, 0, -Math.PI / 2), B(0.22, 0.22, 0.88, red, 9.28, 0.34, 0),
+        B(1.5, 1.36, 0.9, red, 5.45, 1.0, 0), B(1.78, 0.12, 1.04, ink, 5.45, 1.72, 0), B(0.7, 0.46, 0.94, c('yellow', 0.35), 5.45, 1.24, 0),
+        [5.55, 6.7, 7.85].map(x => wheelPair(x, 0.32, red)), wheelPair(8.85, 0.2, red),
+        [0.44, -0.44].map(z => B(2.6, 0.06, 0.05, steel, 6.7, 0.32, z)),
+        // Coal tender (x ~ +0.9 to +4.35)
+        B(3.4, 0.82, 0.84, ink, 2.65, 0.68, 0), B(3.44, 0.14, 0.87, red, 2.65, 0.62, 0),
+        [1.7, 2.4, 3.1, 3.7].map((x, j) => R(0.32 + (j % 2) * 0.05, c('muted', -0.78), x, 1.1, (j % 2 ? 0.08 : -0.08))),
+        [1.6, 3.7].map(x => wheelPair(x, 0.24, steel)),
+        // Timber boxcar (x ~ -4.15 to +0.25)
+        B(4.4, 1.2, 0.86, brown, -1.95, 0.88, 0), B(4.52, 0.1, 0.94, ink, -1.95, 1.52, 0),
+        B(1.3, 0.96, 0.9, c('orange', -0.45), -1.95, 0.86, 0), B(4.44, 0.1, 0.88, c('yellow', -0.25), -1.95, 0.45, 0),
+        [-3.4, -0.5].map(x => wheelPair(x, 0.24, steel)),
+        // Red caboose with lookout cupola (x ~ -9.35 to -4.85)
+        B(4.35, 1.12, 0.86, red, -7.1, 0.84, 0), B(4.55, 0.1, 0.94, ink, -7.1, 1.44, 0),
+        B(1.5, 0.46, 0.72, red, -7.1, 1.66, 0), B(1.72, 0.1, 0.82, ink, -7.1, 1.92, 0),
+        B(0.85, 0.24, 0.76, c('yellow', 0.35), -7.1, 1.68, 0),
+        [-8.3, -5.9].map(x => B(0.62, 0.42, 0.9, c('yellow', 0.35), x, 0.96, 0)),
+        B(4.38, 0.1, 0.88, yel, -7.1, 0.48, 0),
+        [-8.5, -5.7].map(x => wheelPair(x, 0.24, red)),
+        // Couplers between cars
+        [-4.55, 0.6, 4.6].map(x => B(0.65, 0.14, 0.26, ink, x, 0.38, 0)),
+      ] : () => [0, 1, 2, 3].map(k => [B(4.6, 1.15, 0.84, k === 3 ? world.train : mix(world.train, WHITE, 0.25), k * 4.8 - 7.2, 0.75, 0), [-1.5, -0.5, 0.5, 1.5].map(x => B(0.6, 0.4, 0.88, glass, k * 4.8 - 7.2 + x, 0.95, 0)), B(4.62, 0.12, 0.88, white, k * 4.8 - 7.2, 0.5, 0), B(4.4, 0.2, 0.6, ink, k * 4.8 - 7.2, 0.14, 0)]).concat([[B(0.5, 0.8, 0.7, world.train, 9.55, 0.6, 0), S(0.1, 0.14, 0.14, c('yellow', 0.5), 9.82, 0.6, 0)]]));
       row.train.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.train);
       const signal = put(row, 'signal', EDGE + 1); signal.position.z = 0.42;
       row.lamps = [-0.17, 0.17].map(x => { const lamp = new THREE.Mesh(lamps.geometry, lamps.off); lamp.position.set(EDGE + 1 + x, 0.8, 0.53); row.group.add(lamp); return lamp; });
@@ -954,6 +1069,60 @@ function buildLevel(n) {
         row.herd.add(bull); return bull;
       });
       row.signs = [1, -1].map(s => { const sign = put(row, 'cowsign', s * (EDGE + 1)); sign.position.z = 0.4; return sign; });
+    } else if (type === 'gulls') {
+      dir = -dir;
+      Object.assign(row, { period: rnd(6.5, 9), shift: rnd(0, 4), dir, rung: 0, run: 2.8, reach: 38, lead: 1.9, half: 7.4 });
+      row.flock = new THREE.Group(); row.flock.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.flock);
+      row.gulls = Array.from({ length: 12 }, (_, k) => {
+        const gull = new THREE.Group(), baseY = 0.56 + (k % 3) * 0.14, baseZ = k === 0 ? 0 : (k % 3 - 1) * 0.27;
+        gull.position.set(6.6 - k * 1.2, baseY, baseZ); gull.userData = { baseY, baseZ };
+        gull.add(model(k % 3 === 1 ? 'gullfry' : 'gull', PROPS[k % 3 === 1 ? 'gullfry' : 'gull']));
+        gull.wings = [1, -1].map(s => { const w = model(s > 0 ? 'gullwingR' : 'gullwingL', PROPS[s > 0 ? 'gullwingR' : 'gullwingL']); w.position.set(0, 0.08, s * 0.15); gull.add(w); return w; });
+        row.flock.add(gull); return gull;
+      });
+      row.shadows = new THREE.Group(); row.shadows.visible = false; row.group.add(row.shadows);
+      for (let k = 0; k < 6; k++) {
+        const sh = new THREE.Mesh(gullShadow.geometry, gullShadow.material);
+        sh.rotation.set(-Math.PI / 2, 0, dir < 0 ? Math.PI : 0);
+        sh.position.set((k - 2.5) * 2.4, -0.025, (k % 2 ? 0.16 : -0.16));
+        row.shadows.add(sh);
+      }
+      row.signs = [1, -1].map(s => { const sign = put(row, 'gullsign', s * (EDGE + 1)); sign.position.z = 0.4; return sign; });
+    } else if (type === 'yeti') {
+      dir = -dir;
+      Object.assign(row, { period: rnd(5.5, 7.8), shift: rnd(0, 4), dir, rung: 0, run: 2.0, reach: 40, lead: 1.85, half: 1.15 });
+      row.yeti = new THREE.Group(); row.yeti.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.yeti);
+      row.yeti.add(model('yeti', PROPS.yeti));
+      row.yetiArms = [1, -1].map(s => { const a = model('yetiArm', PROPS.yetiArm); a.position.set(0.18, 1.66, s * 0.66); row.yeti.add(a); return a; });
+      row.yetiLegs = [1, -1].map(s => { const l = model('yetiLeg', PROPS.yetiLeg); l.position.set(0, 0.84, s * 0.3); row.yeti.add(l); return l; });
+      row.signs = [1, -1].map(s => { const sign = put(row, 'yetisign', s * (EDGE + 1)); sign.position.z = 0.4; return sign; });
+    } else if (type === 'sled') {
+      dir = -dir;
+      Object.assign(row, { period: rnd(5.5, 7.8), shift: rnd(0, 4), dir, rung: 0, run: 2.1, reach: 42, lead: 1.85, half: 1.85 });
+      row.sled = new THREE.Group(); row.sled.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.sled);
+      row.sled.add(model('rocketsled', PROPS.rocketsled));
+      row.sledFlame = model('sledflame', PROPS.sledflame, { cast: false }); row.sledFlame.position.set(-1.58, 0.56, 0); row.sled.add(row.sledFlame);
+      row.signs = [1, -1].map(s => { const sign = put(row, 'sledsign', s * (EDGE + 1)); sign.position.z = 0.42; return sign; });
+      row.lamps = [1, -1].flatMap(s => [-0.18, 0.18].map(x => { const lamp = new THREE.Mesh(lamps.geometry, lamps.off); lamp.position.set(s * (EDGE + 1) + x, 0.92, 0.53); row.group.add(lamp); return lamp; }));
+    } else if (type === 'ptero') {
+      dir = -dir;
+      Object.assign(row, { period: rnd(6.2, 8.6), shift: rnd(0, 4), dir, rung: 0, run: 2.6, reach: 38, lead: 1.9, half: 6.0 });
+      row.pteroGroup = new THREE.Group(); row.pteroGroup.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.pteroGroup);
+      row.pteros = [0, 1, 2].map(k => {
+        const pt = new THREE.Group(), baseY = 0.72 + (k === 0 ? 0 : 0.16), baseZ = k === 0 ? 0 : k === 1 ? 0.28 : -0.28;
+        pt.position.set(4.1 - k * 4.1, baseY, baseZ); pt.scale.setScalar(k === 0 ? 1.15 : 0.95); pt.userData = { baseY, baseZ };
+        pt.add(model('ptero', PROPS.ptero));
+        pt.wings = [1, -1].map(s => { const w = model(s > 0 ? 'pteroWingR' : 'pteroWingL', PROPS[s > 0 ? 'pteroWingR' : 'pteroWingL']); w.position.set(0.05, 0.08, s * 0.2); pt.add(w); return w; });
+        row.pteroGroup.add(pt); return pt;
+      });
+      row.shadows = new THREE.Group(); row.shadows.visible = false; row.group.add(row.shadows);
+      for (let k = 0; k < 3; k++) {
+        const sh = new THREE.Mesh(pteroShadow.geometry, pteroShadow.material);
+        sh.rotation.set(-Math.PI / 2, 0, dir < 0 ? Math.PI : 0);
+        sh.position.set((k - 1) * 4.2, -0.025, k === 1 ? 0 : k === 0 ? 0.2 : -0.2);
+        row.shadows.add(sh);
+      }
+      row.signs = [1, -1].map(s => { const sign = put(row, 'pterosign', s * (EDGE + 1)); sign.position.z = 0.4; return sign; });
     } else if (type === 'finish') {
       for (let x = -5; x <= 5; x += 2) { const chick = put(row, 'chick', x); chick.position.z = -0.95; chicks.push(chick); }
     }
@@ -1023,6 +1192,10 @@ function build() {
   egg = model('egg', PROPS.egg); egg.visible = false; scene.add(egg);
   flyingHat = { group: new THREE.Group(), v: new V3(), on: false }; scene.add(flyingHat.group);
   lamps = { geometry: new THREE.SphereGeometry(0.1, 8, 6), off: new THREE.MeshBasicMaterial({ color: c('red', -0.7) }), on: new THREE.MeshBasicMaterial({ color: c('red', 0.15) }) };
+  const gsh = new THREE.Shape(); gsh.moveTo(0.45, 0); gsh.lineTo(-0.08, 0.56); gsh.lineTo(-0.26, 0.44); gsh.lineTo(-0.06, 0.09); gsh.lineTo(-0.42, 0.12); gsh.lineTo(-0.42, -0.12); gsh.lineTo(-0.06, -0.09); gsh.lineTo(-0.26, -0.44); gsh.lineTo(-0.08, -0.56); gsh.closePath();
+  gullShadow = { geometry: new THREE.ShapeGeometry(gsh), material: new THREE.MeshBasicMaterial({ color: ink, transparent: true, opacity: 0.34, depthWrite: false }) };
+  const psh = new THREE.Shape(); psh.moveTo(1.25, 0); psh.lineTo(0.35, 0.22); psh.lineTo(0.05, 1.45); psh.lineTo(-0.35, 1.15); psh.lineTo(-0.2, 0.26); psh.lineTo(-0.85, 0.14); psh.lineTo(-0.85, -0.14); psh.lineTo(-0.2, -0.26); psh.lineTo(-0.35, -1.15); psh.lineTo(0.05, -1.45); psh.lineTo(0.35, -0.22); psh.closePath();
+  pteroShadow = { geometry: new THREE.ShapeGeometry(psh), material: new THREE.MeshBasicMaterial({ color: ink, transparent: true, opacity: 0.4, depthWrite: false }) };
 
   const quill = new THREE.Shape(); quill.moveTo(0, -0.26); quill.quadraticCurveTo(0.15, -0.05, 0.07, 0.2); quill.quadraticCurveTo(0, 0.28, -0.05, 0.2); quill.quadraticCurveTo(-0.12, -0.05, 0, -0.26);
   feathers = pool(new THREE.ShapeGeometry(quill, 5), 130, { side: THREE.DoubleSide });
@@ -1230,6 +1403,10 @@ function update(dt) {
     if (row.type === 'road') for (const item of row.items) if (Math.abs(itemX(row, item) - me.x) < item.len / 2 + 0.18) return lose(item.thing.by);
     if (row.type === 'rail') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < 9.9) return lose('a train. Choo choo'); }
     if (row.type === 'trail') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a stampede of grumpy bulls'); }
+    if (row.type === 'gulls') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a seagull frenzy after your fries'); }
+    if (row.type === 'yeti') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('an abominable snowman in a hurry'); }
+    if (row.type === 'sled') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) { play('moo', 0.5, 1.15); return lose('a cow on a runaway rocket sled. Mooo!'); } }
+    if (row.type === 'ptero') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a dive-bombing pterodactyl'); }
     for (const pick of row.picks) if (!pick.got && Math.abs(pick.x - me.x) < 0.55) {
       pick.got = true; pick.mesh.visible = false;
       for (let k = 0; k < 10; k++) bits.add(pick.x, 0.5, -i, fx(2.5, -2.5), fx(5, 2), fx(2.5, -2.5), yel, 0.6, 0.7);
@@ -1241,12 +1418,122 @@ function update(dt) {
 // The crossing bell, for trains close enough to matter.
 function ring() {
   for (let i = Math.round(me.row) - 2; i <= me.row + 7; i++) {
-    const row = rowAt(i); if (row?.type === 'trail') rumble(row); if (row?.type !== 'rail') continue;
+    const row = rowAt(i); if (row?.type === 'trail') rumble(row); if (row?.type === 'gulls') gullAlert(row); if (row?.type === 'yeti') yetiAlert(row); if (row?.type === 'sled') sledAlert(row); if (row?.type === 'ptero') pteroAlert(row); if (row?.type !== 'rail') continue;
     const t = trainState(row), beat = t.warn ? Math.floor(T / 0.25) : 0;
     if (beat && beat !== row.rung) sound(beat % 2 ? 988 : 830, 0.12, 'triangle', undefined, 0.07);
-    if (t.here && !row.roared) noise(0.9, 0.12, 500);
+    if (t.here && !row.roared) {
+      if (row.steam) {
+        if (audible()) [523, 622, 784].forEach(f => { tone(_audio.currentTime, f, 0.26, 'triangle', 0.05); tone(_audio.currentTime + 0.34, f * 0.96, 0.42, 'triangle', 0.05); });
+        noise(1.1, 0.14, 850);
+      } else noise(0.9, 0.12, 500);
+    }
     row.rung = beat; row.roared = t.here;
   }
+}
+
+// Pterodactyls: giant wing shadows sweep the clearing, prehistoric screeches echo, then they dive low!
+function pteroCry(loud = 1, pitch = 1) {
+  if (!audible()) return;
+  const t = _audio.currentTime, dur = 0.54, osc = _audio.createOscillator(), lfo = _audio.createOscillator(), lfoGain = _audio.createGain(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  const base = (1950 + fx(260)) * pitch;
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(base * 0.9, t);
+  osc.frequency.exponentialRampToValueAtTime(base * 1.25, t + 0.14);
+  osc.frequency.exponentialRampToValueAtTime(base * 0.62, t + dur);
+  lfo.frequency.value = 34; lfoGain.gain.value = 140;
+  lfo.connect(lfoGain).connect(osc.frequency);
+  filter.type = 'bandpass'; filter.frequency.value = base * 1.1; filter.Q.value = 2.6;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(0.095 * loud, t + 0.04);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(filter).connect(gain).connect(_audio.destination);
+  osc.start(t); lfo.start(t); osc.stop(t + dur); lfo.stop(t + dur);
+}
+function pteroAlert(row) {
+  const t = trainState(row), loud = t.here ? 1 : t.near, beat = loud ? Math.floor(T / 0.42) : 0;
+  if (t.near > 0 && !row.called) {
+    pteroCry(0.95, 1.05);
+    if (phase !== 'clear') say('SKREEEEAAAK!', -row.dir * 4.5, 1.8, -row.i);
+  }
+  if (beat && beat !== row.rung && t.here) noise(0.24, 0.14, 520);
+  if (t.here && !row.swooped) { pteroCry(1.1, 0.92); noise(0.6, 0.16, 650); }
+  row.rung = beat; row.called = t.near > 0; row.swooped = t.here;
+}
+
+// Moon rocket sled: mission-control countdown beeps, then a cow blasts past with a Doppler-shifted moo!
+function sledAlert(row) {
+  const t = trainState(row), loud = t.here ? 1 : t.near, beat = t.warn ? Math.floor(T / 0.26) : 0;
+  if (t.near > 0 && !row.called) {
+    if (phase !== 'clear') say('3... 2... MOOO!', -row.dir * 4.5, 1.7, -row.i);
+  }
+  if (beat && beat !== row.rung && !t.here) sound(beat % 2 ? 1046 : 784, 0.09, 'square', undefined, 0.06);
+  if (t.here && !row.launched) {
+    const moo = play('moo', 0.65, 1.32);
+    if (moo) moo.playbackRate.exponentialRampToValueAtTime(0.74, _audio.currentTime + 1.15);
+    noise(1.1, 0.19, 680);
+    sound(150, 0.85, 'sawtooth', 68, 0.055);
+    if (phase !== 'clear') say('MOOOOOOO!!', 0, 1.9, -row.i);
+  }
+  if (loud && Math.abs(row.i - me.row) < 4) shake = Math.max(shake, loud * 0.08);
+  row.rung = beat; row.called = t.near > 0; row.launched = t.here;
+}
+
+// Abominable snowman: heavy stomps, a deep icy roar, then a blizzard sprint across the snow.
+function yetiRoar(loud = 1) {
+  if (!audible()) return;
+  const t = _audio.currentTime, dur = 0.62, osc = _audio.createOscillator(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(165 + fx(25), t);
+  osc.frequency.exponentialRampToValueAtTime(195, t + 0.12);
+  osc.frequency.exponentialRampToValueAtTime(72, t + dur);
+  filter.type = 'lowpass'; filter.frequency.value = 420; filter.Q.value = 2.4;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(0.15 * loud, t + 0.06);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(filter).connect(gain).connect(_audio.destination);
+  osc.start(t); osc.stop(t + dur);
+  noise(dur, 0.18 * loud, 320);
+}
+function yetiAlert(row) {
+  const t = trainState(row), loud = t.here ? 1 : t.near, beat = loud ? Math.floor(T / 0.15) : 0;
+  if (t.near > 0 && !row.roared) {
+    yetiRoar(0.95);
+    if (phase !== 'clear') say('ROOOAAAR!', -row.dir * 4.5, 1.8, -row.i);
+  }
+  if (beat && beat !== row.rung) noise(0.18, 0.07 + loud * 0.18, 120 + loud * 110);
+  if (t.here && !row.charged) { yetiRoar(1.1); noise(0.5, 0.18, 900); }
+  if (loud && Math.abs(row.i - me.row) < 4) shake = Math.max(shake, loud * 0.09);
+  row.rung = beat; row.roared = t.near > 0; row.charged = t.here;
+}
+
+// Seagulls: shadows sweep across the fries, squawks close in, then the flock dives straight through.
+function gullCry(loud = 1, pitch = 1) {
+  if (!audible()) return;
+  const t = _audio.currentTime, dur = 0.2 + fx(0.11), osc = _audio.createOscillator(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  const base = (1150 + fx(320)) * pitch;
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(base * 0.88, t);
+  osc.frequency.exponentialRampToValueAtTime(base * 1.24, t + dur * 0.28);
+  osc.frequency.exponentialRampToValueAtTime(base * 0.68, t + dur);
+  filter.type = 'bandpass'; filter.frequency.value = base * 1.5; filter.Q.value = 3.2;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(0.08 * loud, t + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(filter).connect(gain).connect(_audio.destination);
+  osc.start(t); osc.stop(t + dur);
+}
+function gullAlert(row) {
+  const t = trainState(row), loud = t.here ? 1 : t.near, beat = loud ? Math.floor(T / 0.36) : 0;
+  if (t.near > 0 && !row.called) {
+    gullCry(0.95, 1.05); afterSound(() => gullCry(0.85, 0.94), 170);
+    if (phase !== 'clear') say('MINE! MINE!', -row.dir * 4.5, 1.5, -row.i);
+  }
+  if (beat && beat !== row.rung) {
+    gullCry(0.45 + loud * 0.55, fx(1.15, 0.88));
+    if (t.here) noise(0.16, 0.11, 1600);
+  }
+  if (t.here && !row.swooped) noise(0.55, 0.15, 1200);
+  row.rung = beat; row.called = t.near > 0; row.swooped = t.here;
 }
 
 // Bulls: the ground grumbles louder and louder, somebody moos, then here they come.
@@ -1377,7 +1664,11 @@ function draw(dt) {
       if (!world.stars) row.ground.position.x = Math.sin(clock * 0.7 + row.i) * 0.5;
       for (const item of row.items) { item.mesh.position.x = itemX(row, item); item.mesh.position.y = Math.sin(clock * 2 + item.start) * 0.025 - (item === me.ride ? 0.05 : 0); }
     }
-    if (row.type === 'rail') { const t = trainState(row); row.train.visible = t.here; row.train.position.x = t.x; row.lamps.forEach((lamp, i) => { lamp.material = t.warn && Math.floor(T / 0.25) % 2 === i ? lamps.on : lamps.off; }); }
+    if (row.type === 'rail') {
+      const t = trainState(row); row.train.visible = t.here; row.train.position.x = t.x;
+      row.lamps.forEach((lamp, i) => { lamp.material = t.warn && Math.floor(T / 0.25) % 2 === i ? lamps.on : lamps.off; });
+      if (row.steam && !still && t.here && fx() < dt * 45) puffs.add(t.x + row.dir * 8.75, 2.05, -row.i + fx(0.15, -0.15), -row.dir * fx(3, 1), fx(3.2, 1.4), fx(0.6, -0.6), white, fx(1.0, 0.55), fx(0.85, 0.42));
+    }
     if (row.type === 'trail') {
       const t = trainState(row);
       row.herd.visible = t.here; row.herd.position.x = t.x;
@@ -1386,13 +1677,85 @@ function draw(dt) {
       if (!still && t.here && fx() < dt * 26) puffs.add(t.x - row.dir * fx(6.5, -5), 0.15, -row.i + fx(0.4, -0.4), -row.dir * fx(2), fx(1.2, 0.3), fx(0.5, -0.5), trailDust, fx(0.7, 0.4), fx(0.8, 0.4));
       if (!still && t.near && fx() < dt * 22 * t.near) bits.add(fx(EDGE + 2, -EDGE - 2), 0, -row.i + fx(0.4, -0.4), 0, fx(2.6, 1), 0, trailDust, 0.35, 0.7);
     }
+    if (row.type === 'gulls') {
+      const t = trainState(row);
+      row.flock.visible = t.here; row.flock.position.x = t.x;
+      if (t.here) row.gulls.forEach((gull, k) => {
+        const s = clock * 25 + k * 1.45;
+        gull.position.y = gull.userData.baseY + Math.sin(s) * 0.14;
+        gull.rotation.x = Math.sin(s * 0.5) * 0.16;
+        gull.wings.forEach((wing, j) => { wing.rotation.x = (j ? -1 : 1) * (0.12 + Math.sin(s) * 0.78); });
+      });
+      row.shadows.visible = t.near > 0 && !t.here;
+      if (row.shadows.visible) {
+        row.shadows.position.x = row.dir * lerp(-14, 14, (t.near * 1.45) % 1);
+        const sc = lerp(0.55, 1.25, t.near);
+        row.shadows.children.forEach((sh, k) => sh.scale.setScalar(sc * (0.85 + (k % 3) * 0.14)));
+      }
+      row.signs.forEach(sign => { sign.rotation.z = t.near || t.here ? Math.sin(clock * 46) * 0.12 * (t.here ? 1 : t.near) : 0; });
+      if (!still && t.here && fx() < dt * 24) feathers.add(t.x - row.dir * fx(6.5, -5.5), fx(1.1, 0.5), -row.i + fx(0.4, -0.4), -row.dir * fx(2.5), fx(2, 0.4), fx(1, -1), fx() < 0.75 ? white : steel, fx(2.2, 1.2), fx(0.85, 0.55));
+      if (!still && t.here && fx() < dt * 18) bits.add(t.x - row.dir * fx(6, -5), 0.08, -row.i + fx(0.35, -0.35), -row.dir * fx(2), fx(3.2, 1.2), fx(1.5, -1.5), fx() < 0.5 ? yel : trailDust, fx(0.55, 0.3), fx(0.75, 0.45));
+      if (!still && t.near && fx() < dt * 7 * t.near) feathers.add(fx(EDGE + 1, -EDGE - 1), fx(3.4, 2.2), -row.i + fx(0.35, -0.35), row.dir * fx(1.5), -0.4, fx(0.4, -0.4), white, fx(1.8, 1.1), fx(0.75, 0.5));
+    }
+    if (row.type === 'yeti') {
+      const t = trainState(row);
+      row.yeti.visible = t.here; row.yeti.position.x = t.x;
+      if (t.here) {
+        const s = clock * 28;
+        row.yeti.position.y = Math.abs(Math.sin(s)) * 0.34;
+        row.yeti.rotation.z = -0.22 + Math.sin(s * 2) * 0.08;
+        row.yetiArms.forEach((arm, j) => { arm.rotation.z = 0.75 + Math.sin(s + j * Math.PI) * 1.15; });
+        row.yetiLegs.forEach((leg, j) => { leg.rotation.z = Math.sin(s + j * Math.PI) * 1.1; });
+      }
+      row.signs.forEach(sign => { sign.rotation.z = t.near || t.here ? Math.sin(clock * 55) * 0.15 * (t.here ? 1 : t.near) : 0; });
+      if (!still && t.here && fx() < dt * 36) puffs.add(t.x - row.dir * fx(1.4, 0.2), fx(0.6, 0.12), -row.i + fx(0.4, -0.4), -row.dir * fx(4, 1), fx(1.8, 0.4), fx(0.8, -0.8), white, fx(0.75, 0.4), fx(0.75, 0.38));
+      if (!still && t.here && fx() < dt * 36) bits.add(t.x - row.dir * fx(1.2, -0.4), fx(0.6, 0.1), -row.i + fx(0.4, -0.4), -row.dir * fx(5, 1.5), fx(4.5, 1.5), fx(2, -2), fx() < 0.5 ? white : mix(white, c('cyan'), 0.5), fx(0.65, 0.3), fx(0.9, 0.45));
+      if (!still && t.near && fx() < dt * 24 * t.near) puffs.add(-row.dir * (EDGE + 2) + row.dir * fx(5), fx(0.5, 0.1), -row.i + fx(0.35, -0.35), row.dir * fx(6, 2), fx(1.1, 0.25), fx(0.5, -0.5), white, fx(0.55, 0.28), fx(0.65, 0.32));
+    }
+    if (row.type === 'sled') {
+      const t = trainState(row);
+      row.sled.visible = t.here; row.sled.position.x = t.x;
+      if (t.here) {
+        row.sled.position.y = Math.abs(Math.sin(clock * 36)) * 0.06;
+        row.sled.rotation.x = Math.sin(clock * 28) * 0.07;
+        row.sledFlame.scale.set(0.85 + Math.sin(clock * 65) * 0.38, 0.9 + Math.cos(clock * 52) * 0.18, 0.9 + Math.sin(clock * 48) * 0.18);
+      }
+      row.lamps.forEach((lamp, i) => { lamp.material = t.warn && Math.floor(T / 0.2) % 2 === i % 2 ? lamps.on : lamps.off; });
+      row.signs.forEach(sign => { sign.rotation.z = t.near || t.here ? Math.sin(clock * 50) * 0.1 * (t.here ? 1 : t.near) : 0; });
+      if (!still && t.here && fx() < dt * 50) puffs.add(t.x - row.dir * fx(2.8, 1.5), fx(0.75, 0.25), -row.i + fx(0.35, -0.35), -row.dir * fx(7, 2.5), fx(1.8, 0.4), fx(0.8, -0.8), fx() < 0.45 ? orange : white, fx(0.65, 0.3), fx(0.72, 0.38));
+      if (!still && t.here && fx() < dt * 55) bits.add(t.x - row.dir * fx(2.6, 1.4), fx(0.65, 0.2), -row.i + fx(0.35, -0.35), -row.dir * fx(10, 4), fx(4, 1), fx(2, -2), fx() < 0.55 ? yel : red, fx(0.45, 0.2), fx(0.85, 0.45));
+      if (!still && t.near && fx() < dt * 26 * t.near) bits.add(-row.dir * (EDGE + 2) + row.dir * fx(3), fx(0.55, 0.15), -row.i + fx(0.3, -0.3), row.dir * fx(8, 3), fx(2.6, 0.5), fx(1, -1), fx() < 0.5 ? orange : yel, fx(0.4, 0.2), fx(0.7, 0.35));
+    }
+    if (row.type === 'ptero') {
+      const t = trainState(row);
+      row.pteroGroup.visible = t.here; row.pteroGroup.position.x = t.x;
+      if (t.here) {
+        const dive = clamp(Math.abs(t.x) / 14, 0, 1);
+        row.pteros.forEach((pt, k) => {
+          const s = clock * 13 + k * 1.9;
+          pt.position.y = pt.userData.baseY + dive * 0.65 + Math.sin(s) * 0.18;
+          pt.rotation.z = (t.x * row.dir < 0 ? -0.18 : 0.14) * dive;
+          pt.rotation.x = Math.sin(s * 0.5) * 0.18;
+          pt.wings.forEach((wing, j) => { wing.rotation.x = (j ? -1 : 1) * (0.08 + Math.sin(s) * 0.68); });
+        });
+      }
+      row.shadows.visible = t.near > 0 && !t.here;
+      if (row.shadows.visible) {
+        row.shadows.position.x = row.dir * lerp(-16, 16, (t.near * 1.35) % 1);
+        const sc = lerp(0.65, 1.35, t.near);
+        row.shadows.children.forEach((sh, k) => sh.scale.setScalar(sc * (k === 1 ? 1.1 : 0.9)));
+      }
+      row.signs.forEach(sign => { sign.rotation.z = t.near || t.here ? Math.sin(clock * 44) * 0.12 * (t.here ? 1 : t.near) : 0; });
+      if (!still && t.here && fx() < dt * 26) puffs.add(t.x - row.dir * fx(5, -4), fx(0.4, 0.1), -row.i + fx(0.45, -0.45), -row.dir * fx(3, 0.5), fx(1.6, 0.4), fx(1.2, -1.2), trailDust, fx(0.75, 0.4), fx(0.75, 0.4));
+      if (!still && t.here && fx() < dt * 24) bits.add(t.x - row.dir * fx(5, -4), fx(0.5, 0.1), -row.i + fx(0.4, -0.4), -row.dir * fx(4, 1), fx(3.6, 1.2), fx(1.8, -1.8), fx() < 0.55 ? grn : leaf, fx(0.7, 0.35), fx(0.95, 0.5));
+    }
     for (const pick of row.picks) if (!pick.got) { pick.mesh.rotation.y = clock * 2.5; pick.mesh.position.y = Math.sin(clock * 3 + row.i) * 0.07; }
   }
   chicks.forEach((chick, i) => { chick.position.y = Math.abs(Math.sin(clock * (phase === 'clear' ? 9 : 4) + i)) * (phase === 'clear' ? 0.45 : 0.1); });
 
   // The chicken.
   const air01 = me.t < 1 ? Math.sin(me.t * Math.PI) : 0, party = phase === 'clear' ? Math.abs(Math.sin(clock * 7)) : 0;
-  const rt = rowAt(me.row)?.type, ground = rt === 'road' || rt === 'trail' ? -0.04 : 0;
+  const rt = rowAt(me.row)?.type, ground = rt === 'road' || rt === 'trail' || rt === 'gulls' || rt === 'yeti' || rt === 'sled' || rt === 'ptero' ? -0.04 : 0;
   me.squash = damp(me.squash, 0, 11, dt); me.flap = damp(me.flap, 0, 6, dt);
   // Showing off: a flurry of wings and a hopeful little lift; or chest out, beak to the sky.
   const grub = forage();
