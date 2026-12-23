@@ -1,0 +1,67 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Pages site
+        run: |
+          mkdir -p _site _build
+          (cd _build && npm init -y >/dev/null && npm install --no-audit --no-fund three@0.180.0 esbuild)
+          cat <<'EOF' > _build/entry.js
+          export * from 'three';
+          export { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+          export { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+          export { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+          export { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+          EOF
+          _build/node_modules/.bin/esbuild _build/entry.js \
+            --bundle --minify --format=iife --global-name=THREE \
+            --outfile=_site/three.min.js
+          cp icon.svg _site/icon.svg
+          sed \
+            -e 's|src="../three.min.js"|src="./three.min.js"|g' \
+            -e 's|</head>|<link rel="icon" href="./icon.svg" type="image/svg+xml">\n</head>|' \
+            index.html > _site/index.html
+          grep -q 'src="./three.min.js"' _site/index.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
