@@ -977,6 +977,171 @@ function cityLights(dt, still) {
   noise(0.22, 0.05, 420);
 }
 
+// ---- The snow: a mountain village in deep winter --------------------------------------------------
+const SNOW = hex('#fbfdff'), CHILL = hex('#a9c4e8'), ICE = hex('#a5e0f2'), GLACIER = hex('#4fa6d4'), LOGS = hex('#a5673f'), BARK = hex('#6b432c'), GLOW = hex('#ffd56b'), COAT = hex('#2c3552'), WOOLS = ['#e2453f', '#2fa38b', '#f2a93b', '#8a63d2'].map(hex);
+// A soft heap of snow, blue in its shadows.
+const heap = (rx, ry, rz, x, y, z, turn = 0) => sculpt(new THREE.SphereGeometry(1, 11, 5), v => { const k = 1 + 0.07 * Math.sin(v.x * 5 + x * 7) + 0.06 * Math.sin(v.z * 6 + z * 9 + v.x * 3); v.set(v.x * rx * k, v.y * ry, v.z * rz * k); }, v => mix(CHILL, SNOW, clamp(v.y * 0.9 + 0.72, 0, 1)), x, y, z, 0, turn);
+const icicles = (n, wide, x, y, z, turn = 0) => Array.from({ length: n }, (_, i) => { const l = 0.08 + (i * 5 % 4) * 0.035; return again(place(new THREE.ConeGeometry(0.02, l, 5), ICE, (i - (n - 1) / 2) * wide / n, -l / 2, 0, Math.PI), x, y, z, 0, turn); });
+// One skirt of a fir: scalloped boughs, laden on top and dark beneath.
+const boughs = (r, h, y, low, high, seed) => sculpt(new THREE.ConeGeometry(1, 1, 18, 3, true), v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x), wave = Math.sin(a * 6 + seed), q = t ** 1.12 * r * (1 + 0.15 * t * wave); v.set(Math.cos(a) * q, y + h * (1 - t) - t * t * 0.05 * wave, Math.sin(a) * q); },
+  v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x); return mix(mix(high, low, t * 0.8), SNOW, clamp((0.7 - t + Math.sin(a * 6 + seed) * 0.16 + Math.sin(a * 3 + seed * 2) * 0.12) * 3.4, 0, 1)); });
+const fir = (q, tall, n, seed = 0, low = hex('#2a7a63'), high = hex('#55ad80')) => [CR(0.07 * q, 0.1 * q, 0.34, BARK, 0, 0.15, 0), heap(0.34 * q, 0.07, 0.32 * q, 0, 0.02, 0), Array.from({ length: n }, (_, i) => { const t = i / n; return boughs((0.5 - t * 0.34) * q, tall / n * 1.55, 0.2 + t * tall, low, high, seed + i * 1.9); }), O(0.05 * q, 0.07, 0.05 * q, SNOW, 0, 0.2 + tall * (1 + 0.5 / n), 0)];
+const pengu = (wool, hat = 0) => [O(0.17, 0.235, 0.17, COAT, 0, 0.27, 0), O(0.12, 0.2, 0.135, SNOW, 0.075, 0.25, 0), O(0.145, 0.135, 0.14, COAT, 0.02, 0.56, 0), CO(0.036, 0.11, orange, 0.2, 0.54, 0, 0, 0, -Math.PI / 2), TO(0.125, 0.04, wool, 0.02, 0.44, 0, Math.PI / 2), F(0.03, 0.17, 0.07, wool, 0.16, 0.36, 0.07),
+  [1, -1].map(k => [O(0.05, 0.07, 0.05, SNOW, 0.115, 0.57, k * 0.055), O(0.016, 0.024, 0.016, ink, 0.162, 0.58, k * 0.055), O(0.07, 0.16, 0.03, COAT, -0.01, 0.29, k * 0.18, k * -0.35), O(0.085, 0.025, 0.055, orange, 0.06, 0.025, k * 0.08)]),
+  hat ? [O(0.14, 0.1, 0.14, wool, 0.01, 0.65, 0), TO(0.13, 0.026, SNOW, 0.01, 0.64, 0, Math.PI / 2), O(0.045, 0.045, 0.045, SNOW, 0.0, 0.76, 0)] : [1, -1].map(k => O(0.05, 0.055, 0.03, wool, 0.0, 0.57, k * 0.145))];
+const moved = (list, ...at) => [list].flat(Infinity).map(part => again(part, ...at));
+
+// ---- Winter traffic
+function snowplow() {
+  const coat = hex('#f08a24'), dark = hex('#b85c14'), chrome = mix(steel, WHITE, 0.45), lamp = c('yellow', 0.6), fur = hex('#f3ead8');
+  return [B(1.7, 0.16, 0.56, ink, -0.15, 0.34, 0), pill(0.62, 0.86, 0.76, coat, 0.32, 0.84, 0), pill(0.5, 0.36, 0.7, coat, 0.66, 0.6, 0), pill(0.66, 0.1, 0.74, SNOW, 0.32, 1.27, 0), pill(0.5, 0.36, 0.8, glass, 0.34, 0.98, 0), pill(0.66, 0.32, 0.6, glass, 0.34, 0.98, 0),
+    // a polar bear, warm as toast
+    [1, -1].map(k => [O(0.13, 0.13, 0.025, fur, 0.32, 0.95, k * 0.395), O(0.06, 0.045, 0.03, white, 0.38, 0.92, k * 0.41), O(0.02, 0.016, 0.014, ink, 0.42, 0.935, k * 0.435), [0.27, 0.36].map(x => O(0.013, 0.017, 0.012, ink, x + 0.02, 0.985, k * 0.42)), O(0.035, 0.035, 0.02, fur, 0.22, 1.06, k * 0.39)]),
+    // the hopper, heaped with grit and snow
+    sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.y + 0.5; v.set(-0.55 + v.x * (0.8 + t * 0.24), 0.46 + t * 0.46, v.z * (0.52 + t * 0.26)); }, coat), B(1.08, 0.07, 0.82, dark, -0.55, 0.92, 0), heap(0.46, 0.2, 0.33, -0.55, 0.95, 0), [1, -1].map(k => [-0.9, -0.55, -0.2].map(x => F(0.05, 0.4, 0.04, dark, x, 0.68, k * 0.35, k * -0.13))), CR(0.17, 0.17, 0.05, grey, -1.02, 0.3, 0),
+    [1, -1].map(k => [B(0.5, 0.07, 0.02, white, -0.55, 0.62, k * 0.355, k * -0.13), O(0.035, 0.07, 0.07, lamp, 0.9, 0.66, k * 0.24), O(0.02, 0.05, 0.05, red, -1.06, 0.68, k * 0.28), rod([0.55, 1.05, k * 0.36], [0.66, 0.96, k * 0.48], 0.014, ink), B(0.04, 0.16, 0.09, ink, 0.67, 0.9, k * 0.49), [0.46, -0.6].map(x => arch(x, 0.27, k * 0.36, 0.3, 0.17, dark))]),
+    CR(0.09, 0.1, 0.05, ink, 0.32, 1.34, 0), O(0.08, 0.1, 0.08, orange, 0.32, 1.4, 0), CR(0.035, 0.035, 0.42, chrome, -0.02, 1.22, -0.28),
+    // the blade: a curl of yellow steel, and the snow it is shoving
+    rod([0.7, 0.36, 0.2], [0.98, 0.36, 0.24], 0.035, ink), rod([0.7, 0.36, -0.2], [0.98, 0.36, -0.24], 0.035, ink),
+    sculpt(new THREE.BoxGeometry(1, 1, 1, 1, 8, 12), v => { const t = v.y + 0.5; v.set(1.0 + v.x * 0.05 + (t - 0.42) ** 2 * 0.42, 0.06 + t * 0.68, v.z * 1.02); }, v => Math.abs(v.y) > 0.3 && Math.floor((v.z + v.y * 0.3 + 1) * 8) % 2 ? ink : PETAL), [-0.34, -0.1, 0.16, 0.38].map((z, i) => heap(0.13, 0.12 + i % 2 * 0.05, 0.17, 1.1, 0.07, z))];
+}
+// Three ways down a hill: toboggan, rubber ring, and flat out on a pair of skis.
+function sledger(style) {
+  const wool = WOOLS[style], pine = hex('#d79a55'), dark = hex('#9a6233');
+  const ride = style === 1 ? [TO(0.46, 0.15, hex('#ff7fa8'), -0.08, 0.17, 0, Math.PI / 2), Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3; return O(0.13, 0.155, 0.07, white, -0.08 + Math.cos(a) * 0.46, 0.175, Math.sin(a) * 0.46, 0, -a); }), CR(0.42, 0.42, 0.05, hex('#c94f7c'), -0.08, 0.18, 0)]
+    : style === 2 ? [[1, -1].map(k => sculpt(new THREE.BoxGeometry(1, 1, 1, 14, 1, 2), v => { const x = v.x * 1.46, up = Math.max(0, x - 0.45); v.set(x, 0.06 + up * up * 1.5 + v.y * 0.035, k * 0.17 + v.z * 0.12); }, v => Math.abs(v.x) > 0.36 ? white : hex('#2f8fd0'))), B(0.5, 0.12, 0.5, dark, -0.1, 0.15, 0)]
+      : [[-2, -1, 0, 1, 2].map(i => sculpt(new THREE.BoxGeometry(1, 1, 1, 16, 1, 1), v => { const t = v.x + 0.5, curl = Math.max(0, t - 0.74) / 0.26; v.set(-0.72 + t * 1.4 - curl * curl * 0.13, 0.13 + v.y * 0.045 + curl * curl * 0.34, i * 0.115 + v.z * 0.108); }, mix(pine, dark, (i * 3 & 3) * 0.13))), [-0.5, -0.05, 0.36].map(x => B(0.06, 0.04, 0.6, dark, x, 0.17, 0)), [1, -1].map(k => [rod([-0.62, 0.21, k * 0.29], [0.42, 0.21, k * 0.29], 0.016, WOOLS[2]), rod([0.42, 0.21, k * 0.29], [0.52, 0.46, k * 0.24], 0.014, WOOLS[2])])];
+  return [ride, spine([[-0.68, 0.4, 0.02, 0.06], [-0.5, 0.42, 0.11, 0.15], [-0.18, 0.47, 0.21, 0.25], [0.12, 0.54, 0.21, 0.24], [0.34, 0.64, 0.15, 0.17], [0.44, 0.74, 0.12, 0.13]], (t, up) => mix(SNOW, COAT, THREE.MathUtils.smoothstep(up, -0.35, -0.1)), 26),
+    O(0.21, 0.2, 0.2, COAT, 0.46, 0.86, 0), [1, -1].map(k => [O(0.085, 0.1, 0.07, SNOW, 0.59, 0.88, k * 0.085), O(0.028, 0.04, 0.026, ink, 0.665, 0.89, k * 0.09), O(0.01, 0.012, 0.008, WHITE, 0.685, 0.91, k * 0.1), O(0.23, 0.035, 0.1, COAT, -0.12, 0.52, k * 0.33, k * 0.35, k * 0.75, 0), O(0.13, 0.035, 0.075, orange, -0.68, 0.36, k * 0.12, 0, k * -0.2, 0.3)]), CO(0.06, 0.18, orange, 0.72, 0.83, 0, 0, 0, -Math.PI / 2),
+    // scarf in the wind
+    TO(0.165, 0.055, wool, 0.35, 0.7, 0, 0, Math.PI / 2, 0.55), sculpt(new THREE.BoxGeometry(1, 1, 1, 10, 1, 2), v => { const t = 0.5 - v.x; v.set(0.24 - t * 0.62, 0.84 + Math.sin(t * 7) * 0.06 + t * 0.08 + v.y * 0.03, v.z * 0.13 + 0.1 + Math.sin(t * 5) * 0.05); }, v => Math.floor((0.5 - v.x) * 10) % 3 === 2 ? white : wool),
+    style === 0 ? [O(0.2, 0.15, 0.2, wool, 0.42, 0.98, 0, 0, 0, 0.2), place(new THREE.TorusGeometry(0.185, 0.04, 6, 18), white, 0.44, 0.955, 0, Math.PI / 2, 0.2), O(0.07, 0.07, 0.07, white, 0.36, 1.15, 0)]
+      : style === 1 ? [place(new THREE.TorusGeometry(0.205, 0.022, 6, 20, Math.PI), ink, 0.45, 0.88, 0, 0, Math.PI / 2), [1, -1].map(k => O(0.09, 0.09, 0.05, hex('#ff7fa8'), 0.45, 0.87, k * 0.21))]
+        : [O(0.2, 0.17, 0.2, red, 0.43, 0.94, 0, 0, 0, 0.15), O(0.06, 0.075, 0.17, hex('#7ad7ff'), 0.62, 0.98, 0), O(0.04, 0.095, 0.185, white, 0.59, 0.98, 0), O(0.17, 0.15, 0.035, white, 0.425, 0.968, 0, 0, 0, 0.15)]];
+}
+// Everything it has met on the way down is still in there.
+const bigSnowball = () => [sculpt(new THREE.IcosahedronGeometry(1, 3), v => { const n = 1 + 0.035 * Math.sin(v.x * 9 + v.y * 4) + 0.035 * Math.sin(v.y * 8 + v.z * 7) + 0.03 * Math.sin(v.z * 11 - v.x * 5); v.multiplyScalar(0.62 * n); }, v => { const n = Math.sin(v.x * 9 + v.y * 4) + Math.sin(v.y * 8 + v.z * 7) + Math.sin(v.z * 11 - v.x * 5); return mix(CHILL, SNOW, clamp(0.72 + n * 0.24, 0, 1)); }),
+  // two feet, waving
+  [0.13, -0.13].map((z, i) => [rod([-0.36, 0.42, z], [-0.47, 0.58, z * 1.3], 0.03, orange), O(0.1, 0.03, 0.065, orange, -0.5, 0.63, z * 1.5, 0, 0, 0.7 + i * 0.4)]), O(0.12, 0.05, 0.13, COAT, -0.35, 0.4, 0, 0, 0, 0.85),
+  // a ski, a mitten, a carrot, and most of a hedge
+  sculpt(new THREE.BoxGeometry(1, 1, 1, 10, 1, 1), v => { const x = v.x * 0.95; v.set(x, v.y * 0.03 + Math.max(0, x - 0.3) ** 2 * 0.9, v.z * 0.11); }, WOOLS[0], 0.42, -0.28, 0.32, 0.5, 0.3, 0.9), O(0.1, 0.12, 0.05, WOOLS[1], 0.25, 0.1, 0.59, -0.1, 0.35, 0.4), O(0.04, 0.06, 0.04, WOOLS[1], 0.35, 0.09, 0.58, 0, 0, -0.9), CO(0.055, 0.26, orange, -0.28, 0.02, 0.63, Math.PI / 2, 0, 0.3),
+  [[-0.08, -0.46, 0.36], [0.5, 0.28, -0.18], [-0.05, 0.55, 0.22], [-0.5, -0.28, 0.18]].map(([x, y, z], i) => [again(boughs(0.13, 0.26, -0.05, hex('#1d5a52'), hex('#3f8f6d'), i), x, y, z, z * 1.5, 0, -x * 1.9 + (y < 0 ? Math.PI : 0)), O(0.034, 0.034, 0.034, red, x * 0.97 + 0.07, y * 0.97, z * 0.97)]), rod([0.1, 0.5, -0.3], [0.3, 0.72, -0.42], 0.02, BARK)];
+const husky = (x, z, style) => { const top = hex(['#5f6d86', '#9a6748'][style]), low = hex('#f7f4ee'), harness = WOOLS[style]; return moved([
+  spine([[-0.34, 0.48, 0.09, 0.09], [-0.22, 0.48, 0.14, 0.125], [0.02, 0.48, 0.15, 0.13], [0.2, 0.52, 0.16, 0.13], [0.33, 0.62, 0.11, 0.1]], (t, up) => mix(low, top, THREE.MathUtils.smoothstep(up, -0.1, 0.25)), 20), bend(0.05, 0.075, (p, t) => p.set(-0.32 - Math.sin(t * 2.6) * 0.13, 0.52 + t * 0.26, 0), new V3(0, 0, 1), top, low),
+  O(0.14, 0.13, 0.125, top, 0.4, 0.73, 0), O(0.1, 0.06, 0.065, low, 0.51, 0.69, 0), O(0.026, 0.024, 0.026, ink, 0.605, 0.71, 0), O(0.05, 0.014, 0.03, hex('#ff7f92'), 0.52, 0.635, 0, 0, 0, -0.3), O(0.06, 0.09, 0.1, low, 0.455, 0.7, 0), [1, -1].map(k => [O(0.016, 0.02, 0.014, hex('#3aa9e8'), 0.518, 0.765, k * 0.055), CO(0.045, 0.12, top, 0.36, 0.88, k * 0.075, k * 0.12), O(0.03, 0.018, 0.02, low, 0.5, 0.8, k * 0.055)]), place(new THREE.TorusGeometry(0.135, 0.022, 5, 16), harness, 0.24, 0.55, 0, 0, Math.PI / 2, 0), F(0.42, 0.025, 0.05, harness, -0.02, 0.635, 0)], x, 0, z); };
+const paws = () => [0.075, -0.075].map((z, i) => [rod([0, 0, z], [0.02, -0.32, z], 0.034, hex('#e9e4da')), O(0.055, 0.03, 0.04, hex('#f7f4ee'), 0.035, -0.34, z)]);
+function dogsled(style) {
+  const pine = hex('#c98a4b'), dark = hex('#8a5630'), fur = hex('#f3ead8'), wool = WOOLS[3 - style];
+  return [husky(0.62, 0.23, style), husky(0.78, -0.23, 1 - style), [0.23, -0.23].map(z => rod([0.35, 0.6, z], [-0.12, 0.3, z * 0.4], 0.012, ink)),
+    // runners, basket, parcels
+    [1, -1].map(k => [sculpt(new THREE.BoxGeometry(1, 1, 1, 14, 1, 1), v => { const t = v.x + 0.5, curl = Math.max(0, t - 0.78) / 0.22; v.set(-1.28 + t * 1.24, 0.05 + v.y * 0.04 + curl * curl * 0.24, k * 0.25 + v.z * 0.045); }, dark), [-0.85, -0.5, -0.2].map(x => rod([x, 0.06, k * 0.25], [x, 0.27, k * 0.23], 0.018, dark)), rod([-0.9, 0.27, k * 0.25], [-0.12, 0.42, k * 0.25], 0.022, pine), rod([-0.9, 0.27, k * 0.25], [-1.02, 0.86, k * 0.22], 0.022, pine)]), rod([-1.02, 0.86, 0.25], [-1.02, 0.86, -0.25], 0.025, dark), B(0.8, 0.05, 0.5, pine, -0.52, 0.28, 0),
+    [[-0.34, 0.42, 0.06, 0.26, 0.24, WOOLS[1], WOOLS[2]], [-0.62, 0.45, -0.04, 0.24, 0.3, WOOLS[0], white], [-0.42, 0.62, -0.02, 0.18, 0.16, WOOLS[2], WOOLS[3]]].map(([x, y, z, w, h, tone, bow]) => [B(w, h, w * 1.25, tone, x, y, z), F(w + 0.012, h + 0.012, 0.045, bow, x, y, z), F(0.045, h + 0.014, w * 1.25 + 0.012, bow, x, y, z), [1, -1].map(k => O(0.045, 0.028, 0.026, bow, x, y + h / 2 + 0.025, z + k * 0.04))]),
+    // the musher, in goggles
+    O(0.19, 0.25, 0.2, wool, -1.08, 0.58, 0), F(0.05, 0.36, 0.04, white, -0.9, 0.58, 0), [1, -1].map(k => [rod([-1.05, 0.7, k * 0.17], [-0.99, 0.87, k * 0.17], 0.06, wool), O(0.06, 0.05, 0.05, fur, -0.98, 0.88, k * 0.17), O(0.07, 0.13, 0.07, COAT, -1.1, 0.24, k * 0.1), O(0.045, 0.045, 0.03, fur, -1.1, 1.06, k * 0.13)]), O(0.165, 0.15, 0.16, fur, -1.04, 0.95, 0), O(0.08, 0.06, 0.075, white, -0.9, 0.91, 0), O(0.026, 0.022, 0.03, ink, -0.825, 0.93, 0), O(0.05, 0.055, 0.13, hex('#ff9a3c'), -0.915, 1.0, 0), place(new THREE.TorusGeometry(0.15, 0.018, 5, 18), ink, -1.03, 1.0, 0, Math.PI / 2)];
+}
+
+// ---- Floes: a snowy crust on glacier-blue ice
+const floeEdge = (x, len, style) => { const u = Math.abs(x) / (len / 2); return (0.43 + 0.035 * Math.sin(x * 4.1 + style * 2) + 0.025 * Math.sin(x * 9 + style)) * (1 - u ** 7 * 0.5); };
+function iceFloe(len, style) {
+  const slab = (top, bottom, grow, shade) => sculpt(new THREE.BoxGeometry(1, 1, 1, Math.round(len * 5), 2, 4), v => { const x = v.x * (len + grow), z = v.z * 2 * (floeEdge(x / (len + grow) * len, len, style) + grow * 0.3); v.set(x + (Math.abs(v.x) > 0.49 ? Math.sin(v.z * 7 + style) * 0.05 : 0), lerp(bottom, top, v.y + 0.5), z); }, shade);
+  return [slab(0.012, -0.12, -0.05, v => v.y > 0.2 ? mix(SNOW, CHILL, clamp(Math.sin(v.x * len * 3 + v.z * 5 + style) * 0.2, 0, 1)) : mix(SNOW, ICE, 0.35)), slab(-0.1, -0.46, 0.1, v => v.y > 0.2 ? ICE : v.y > -0.2 ? mix(ICE, GLACIER, 0.45) : GLACIER),
+    // cracks, a drift, and whoever was here before
+    [-0.3, 0.12, 0.36].map((q, i) => [0, 1, 2].map(k => F(0.16, 0.012, 0.022, mix(ICE, GLACIER, 0.35), q * len + k * 0.11, 0.012, (i % 2 ? 0.1 : -0.2) + (k % 2) * 0.05, 0, (k % 2 ? 0.6 : -0.6) + style))), heap(0.24, 0.05, 0.1, -len * 0.36, 0.005, 0.24), heap(0.2, 0.045, 0.09, len * 0.22, 0.005, -0.27),
+    style === 1 ? moved([O(0.13, 0.02, 0.055, hex('#7fa3bd')), CO(0.05, 0.08, hex('#5f86a5'), -0.14, 0, 0, 0, 0, -Math.PI / 2), O(0.01, 0.012, 0.01, ink, 0.08, 0.014, 0.012)], len * 0.4, 0.03, 0.22, 0, 0.6) : Array.from({ length: 5 }, (_, i) => [-0.35, 0, 0.35].map(a => F(0.055, 0.008, 0.012, mix(CHILL, GLACIER, 0.25), (i - 2) * 0.2 + 0.03, 0.014, (i % 2 ? 0.05 : -0.05) + 0.2 + a * 0.05, 0, a)))];
+}
+const icePad = () => { const edge = a => 0.45 + 0.03 * Math.sin(a * 5) + 0.02 * Math.sin(a * 3 + 1), disc = (top, bottom, q, shade) => sculpt(new THREE.CylinderGeometry(1, 1, 1, 22, 2), v => { const a = Math.atan2(v.z, v.x), w = Math.hypot(v.x, v.z); v.set(Math.cos(a) * w * edge(a) * q, lerp(bottom, top, v.y + 0.5), Math.sin(a) * w * edge(a) * q); }, shade);
+  return [disc(0.012, -0.12, 0.97, v => v.y > 0.3 ? SNOW : mix(SNOW, ICE, 0.35)), disc(-0.1, -0.44, 1.1, v => v.y > 0.3 ? ICE : mix(ICE, GLACIER, 0.4 - v.y)), [0, 1, 2].map(k => F(0.13, 0.012, 0.02, mix(ICE, GLACIER, 0.35), -0.16 + k * 0.1, 0.012, 0.2 + (k % 2) * 0.05, 0, k % 2 ? 0.6 : -0.6)), heap(0.15, 0.05, 0.09, 0.13, 0.005, -0.27, 0.4)]; };
+
+// ---- Houses, hearths and what stands about in the snow
+function cabin(tone) {
+  const log = hex(['#b4734a', '#8f5a45', '#c08b54'][tone]), dark = mix(log, BLACK, 0.25), trim = hex(['#c93a36', '#2f7f74', '#3d6fb0'][tone]), h = 0.98;
+  const slope = k => [B(2.12, 0.07, 0.68, trim, 0, 1.27, k * 0.24, k * 0.78), sculpt(new THREE.BoxGeometry(1, 1, 1, 14, 3, 6), v => { const x = v.x, z = v.z; v.set(x * 2.06, v.y * 0.15 * (1 - Math.abs(z * 2) ** 6 * 0.4) + 0.02 * Math.sin(x * 11), z * 0.62 + (z * k > 0.4 ? 0.035 * Math.sin(x * 17 + tone) * k : 0)); }, v => v.y > 0 ? SNOW : CHILL, 0, 1.36, k * 0.22, k * 0.78)];
+  return [F(1.8, h, 0.7, dark, 0, h / 2, -0.02), Array.from({ length: 7 }, (_, i) => { const y = 0.08 + i * 0.14, tint = mix(log, dark, (i * 3 % 4) * 0.13); return [[0.34, -0.38].map(z => CY(0.075, 0.075, 1.98, tint, 0, y, z, 0, 0, Math.PI / 2)), [1, -1].map(k => CY(0.07, 0.07, 0.8, tint, k * 0.9, y + 0.05, -0.02, Math.PI / 2))]; }), [1, -1].map(k => sculpt(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 3, 1), v => v.set(v.y, v.z > 0.2 || v.z < -0.2 ? (v.z > 0 ? 0.5 : 0) : 0, v.x), log, k * 0.88, h - 0.02, 0)), slope(1), slope(-1), O(1.04, 0.08, 0.09, SNOW, 0, 1.55, 0),
+    // a lit window either side of the door
+    [-0.58, 0.58].map(x => [F(0.44, 0.42, 0.05, trim, x, 0.54, 0.41), F(0.35, 0.33, 0.07, GLOW, x, 0.54, 0.41), F(0.03, 0.33, 0.08, white, x, 0.54, 0.41), F(0.35, 0.03, 0.08, white, x, 0.54, 0.41), heap(0.24, 0.05, 0.06, x, 0.32, 0.45)]), F(0.4, 0.68, 0.06, trim, 0, 0.36, 0.41), F(0.32, 0.6, 0.08, hex('#7a4a2c'), 0, 0.33, 0.41), O(0.022, 0.022, 0.022, gold, 0.1, 0.32, 0.46), TO(0.085, 0.03, hex('#2f8a57'), 0, 0.48, 0.47), [0, 1, 2, 3].map(i => S(0.018, 0.018, 0.018, red, Math.cos(i * 1.57 + 0.6) * 0.085, 0.48 + Math.sin(i * 1.57 + 0.6) * 0.085, 0.5)),
+    // stone chimney, icicles, and lights along the eaves
+    [0, 1, 2, 3, 4].map(i => B(0.27, 0.13, 0.27, mix(grey, steel, (i * 3 % 4) * 0.25), 0.58, 1.3 + i * 0.12, -0.2, 0, i % 2 * 0.12)), B(0.32, 0.06, 0.32, grey, 0.58, 1.88, -0.2), heap(0.17, 0.05, 0.17, 0.58, 1.92, -0.2), icicles(9, 1.7, 0, 1.0, 0.49), Array.from({ length: 10 }, (_, i) => S(0.032, 0.036, 0.032, [red, GLOW, hex('#4fc3a1'), hex('#5aa9ff')][i % 4], (i - 4.5) * 0.21, 1.0 - (i % 2) * 0.03, 0.52)), heap(0.5, 0.1, 0.16, -0.75, 0, 0.42), heap(0.4, 0.08, 0.14, 0.8, 0, 0.42)];
+}
+const brick = (r, w, h, tone, up, round, ...at) => again(again(again(B(w, h, 0.2, tone, 0, 0, r), 0, 0, 0, -up), 0, 0, 0, 0, round), ...at);
+function grandIgloo() {
+  const r = 1.55, courses = 7;
+  return [sculpt(new THREE.SphereGeometry(r - 0.02, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), v => v, hex('#8fb6e0')), Array.from({ length: courses }, (_, j) => { const up = (j + 0.5) / courses * Math.PI / 2 * 0.93, n = Math.max(4, Math.round(15 * Math.cos(up))), w = Math.PI * 2 * r * Math.cos(up) / n; return Array.from({ length: n }, (_, i) => { const a = (i + (j % 2) * 0.5) / n * Math.PI * 2; return j < 3 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.36 ? [] : brick(r, w * 0.95, 0.325, mix(SNOW, CHILL, (i * 7 + j * 3) % 5 * 0.085), up, a); }); }), heap(0.3, 0.1, 0.3, 0, r + 0.07, 0),
+    // the tunnel, and a fire indoors
+    [0, 1, 2].map(k => Array.from({ length: 7 }, (_, i) => { const a = (i + 0.5) / 7 * Math.PI; return again(B(0.2, 0.31, 0.29, mix(SNOW, CHILL, (i * 3 + k * 2) % 4 * 0.1), 0.62, 0, 0), 0, 0.12, 1.42 + k * 0.31, 0, 0, a); })), place(new THREE.CircleGeometry(0.55, 20, 0, Math.PI), hex('#c9572b'), 0, 0.1, 2.0), place(new THREE.CircleGeometry(0.4, 20, 0, Math.PI), hex('#ff9a3c'), 0, 0.1, 2.01), place(new THREE.CircleGeometry(0.24, 16, 0, Math.PI), GLOW, 0, 0.1, 2.02), F(1.0, 0.12, 0.5, hex('#ffd9a0'), 0, -0.04, 2.2),
+    // the people who live there, their flag, and their dinner
+    moved(pengu(WOOLS[0], 1), 0.95, 0, 2.05, 0, -1.2), moved(pengu(WOOLS[2]).map(p => p), -0.95, 0, 2.0, 0, -1.9), rod([0, 1.6, 0], [0, 2.4, 0], 0.022, BARK), sculpt(new THREE.BoxGeometry(1, 1, 1, 8, 1, 1), v => { const t = v.x + 0.5; v.set(0.02 + t * 0.5, 2.24 + v.y * 0.3 * (1 - t * 0.6), v.z * 0.015 + Math.sin(t * 6) * 0.04); }, WOOLS[0]), S(0.045, 0.045, 0.045, gold, 0, 2.42, 0),
+    [1.55, 2.25].map(x => [rod([x, 0, 1.12], [x, 0.85, 1.3], 0.025, BARK), rod([x, 0, 1.48], [x, 0.85, 1.3], 0.025, BARK)]), rod([1.45, 0.83, 1.3], [2.35, 0.83, 1.3], 0.022, BARK), [1.68, 1.9, 2.12].map((x, i) => [O(0.055, 0.16, 0.03, [orange, hex('#7fa3bd'), hex('#e8857a')][i], x, 0.6, 1.3), CO(0.06, 0.09, [orange, hex('#7fa3bd'), hex('#e8857a')][i], x, 0.41, 1.3)])];
+}
+function icePalace() {
+  const deep = hex('#3f97cf'), mid = hex('#8fd4ee'), pale = hex('#eefaff'), roof = hex('#5b7fe0');
+  const tower = (x, z, r, h, spire, turn = 0) => [sculpt(new THREE.CylinderGeometry(1, 1.12, 1, 8, 6), v => { const t = v.y + 0.5; v.set(v.x * r, t * h, v.z * r); }, v => { const t = v.y + 0.5; return t < 0.5 ? mix(deep, mid, t * 2) : mix(mid, pale, t * 2 - 1); }, x, 0, z, 0, turn), CR(r * 1.22, r * 1.05, 0.12, pale, x, h, z), Array.from({ length: 8 }, (_, i) => B(r * 0.34, 0.15, 0.09, pale, x + Math.sin(i * Math.PI / 4) * r * 1.12, h + 0.12, z + Math.cos(i * Math.PI / 4) * r * 1.12, 0, i * Math.PI / 4)),
+    sculpt(new THREE.ConeGeometry(r * 1.02, spire, 8, 5), v => { const t = v.y / spire + 0.5, k = 1 - Math.sin(t * Math.PI) * 0.16; v.set(v.x * k, v.y, v.z * k); }, v => mix(roof, pale, clamp((v.y / spire + 0.35) * 1.3, 0, 1)), x, h + spire / 2 + 0.05, z), O(0.05, 0.07, 0.05, gold, x, h + spire + 0.08, z), [0.4, 0.68].map(q => [F(r * 0.36, r * 0.62, 0.04, GLOW, x, h * q, z + r * 1.0), CR(r * 0.18, r * 0.18, 0.04, GLOW, x, h * q + r * 0.31, z + r * 1.0, Math.PI / 2)])];
+  return [sculpt(new THREE.BoxGeometry(1, 1, 1, 4, 4, 2), v => v.set(v.x * 2.7, (v.y + 0.5) * 1.45, v.z * 1.3), v => mix(deep, pale, v.y + 0.5)), Array.from({ length: 9 }, (_, i) => B(0.17, 0.19, 0.17, pale, (i - 4) * 0.31, 1.52, 0.6)),
+    tower(-1.35, 0.5, 0.36, 2.2, 0.95), tower(1.35, 0.5, 0.36, 2.0, 0.95), tower(-0.72, -0.35, 0.36, 3.1, 1.15), tower(0.8, -0.35, 0.33, 2.75, 1.05), tower(0.05, -0.1, 0.55, 3.7, 1.6),
+    // the gate
+    F(0.82, 0.72, 0.06, pale, 0, 0.36, 0.67), CR(0.41, 0.41, 0.06, pale, 0, 0.72, 0.67, Math.PI / 2), F(0.6, 0.7, 0.08, roof, 0, 0.35, 0.67), CR(0.3, 0.3, 0.08, roof, 0, 0.7, 0.67, Math.PI / 2), F(0.02, 0.98, 0.1, pale, 0, 0.49, 0.67), [1, -1].map(k => O(0.03, 0.03, 0.03, gold, k * 0.07, 0.42, 0.73)), [0, 1].map(i => F(1.0 - i * 0.16, 0.07, 0.26, i ? pale : mid, 0, 0.035 + i * 0.07, 0.95 - i * 0.12)), [1, -1].map(k => [F(0.34, 0.5, 0.05, GLOW, k * 0.72, 0.78, 0.65), F(0.02, 0.5, 0.06, pale, k * 0.72, 0.78, 0.66), moved(crystals(), k * 1.85, 0, 0.75, 0, k)]), [1, -1].map(k => heap(0.6, 0.14, 0.3, k * 1.1, 0, 0.85))];
+}
+const crystals = () => [[0, 0, 0.13, 0.85, 0, 0], [0.2, 0.05, 0.09, 0.55, 0.1, -0.35], [-0.19, 0.08, 0.1, 0.6, 0.1, 0.35], [0.05, 0.2, 0.08, 0.42, 0.45, -0.1], [-0.06, -0.17, 0.08, 0.5, -0.4, 0.1]].map(([x, z, r, h, rx, rz]) => sculpt(new THREE.CylinderGeometry(1, 0.8, 1, 6, 4), v => { const t = v.y + 0.5, k = t > 0.7 ? Math.max(0, (1 - t) / 0.3) : 1; v.set(v.x * r * k, t * h, v.z * r * k); }, v => mix(GLACIER, pale0, clamp(v.y + 0.55, 0, 1)), x, -0.02, z, rx, 0, rz)), pale0 = hex('#effbff');
+const lanternPost = () => [CR(0.05, 0.06, 1.2, BARK, 0, 0.6, 0), rod([0, 1.12, 0], [0.24, 1.18, 0], 0.025, BARK), CR(0.075, 0.09, 0.2, GLOW, 0.24, 0.98, 0), [0.87, 1.09].map(y => CR(0.1, 0.1, 0.03, ink, 0.24, y, 0)), CO(0.1, 0.08, ink, 0.24, 1.14, 0), heap(0.09, 0.05, 0.09, 0, 1.22, 0), heap(0.22, 0.09, 0.2, 0, 0, 0), O(0.09, 0.05, 0.09, hex('#2f8a57'), 0, 0.98, 0), [0, 1, 2].map(i => S(0.026, 0.026, 0.026, red, Math.sin(i * 0.9 - 0.9) * 0.09, 0.99, Math.cos(i * 0.9 - 0.9) * 0.09))];
+const peak = n => () => { const h = [5.2, 6.4, 4.6][n], r = [3.4, 3.9, 3.2][n]; return [sculpt(new THREE.ConeGeometry(1, 1, 26, 10, true), v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x), q = t * r * (1 + 0.16 * Math.sin(a * 4 + n * 2) + 0.09 * Math.sin(a * 9 + t * 5)); v.set(Math.cos(a) * q, (1 - t) * h, Math.sin(a) * q * 0.6); }, v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x); return mix(SNOW, hex('#7f9cc6'), clamp((t - 0.42 + Math.sin(a * 9 + t * 5) * 0.17) * 3, 0, 0.85)); })]; };
+const HARE = () => { const coat = hex('#cdb79f'), pale = hex('#fff8ee'); return [O(0.15, 0.125, 0.11, coat, -0.02, 0.13, 0), O(0.085, 0.09, 0.08, coat, 0.13, 0.23, 0), O(0.05, 0.05, 0.05, pale, -0.17, 0.12, 0), O(0.045, 0.035, 0.045, pale, 0.2, 0.21, 0), O(0.013, 0.011, 0.014, hex('#ff7f92'), 0.243, 0.222, 0), [1, -1].map(k => [O(0.025, 0.115, 0.028, coat, 0.08, 0.39, k * 0.04, k * 0.12, 0, 0.18), O(0.012, 0.085, 0.017, hex('#ff9fb0'), 0.1, 0.39, k * 0.042, k * 0.12, 0, 0.18), O(0.013, 0.018, 0.012, ink, 0.175, 0.26, k * 0.05), O(0.07, 0.025, 0.035, pale, 0.08, 0.02, k * 0.06)])]; };
+const SEAL = () => { const hide = hex('#7d8ba3'), pale = hex('#c6d0df'); return [O(0.23, 0.3, 0.22, hide, 0, 0.02, 0), O(0.17, 0.155, 0.16, hide, 0, 0.29, 0.03), [1, -1].map(k => [O(0.065, 0.05, 0.06, pale, k * 0.045, 0.255, 0.16), O(0.032, 0.036, 0.024, ink, k * 0.085, 0.335, 0.155), O(0.01, 0.01, 0.008, WHITE, k * 0.078, 0.35, 0.178), [0, 1].map(i => rod([k * 0.06, 0.25 - i * 0.02, 0.2], [k * 0.19, 0.265 - i * 0.045, 0.2], 0.005, ink))]), O(0.03, 0.022, 0.022, ink, 0, 0.285, 0.21), place(new THREE.RingGeometry(0.24, 0.31, 20), SNOW, 0, -0.02, 0, -Math.PI / 2)]; };
+
+let skaters = [];
+function frostland() {
+  skaters = [];
+  for (const row of rows) {
+    const { i } = row, past = i - finishRow, before = rowAt(i - 1), after = rowAt(i + 1), outer = row.outerProps = [];
+    if (row.type === 'water') {                                  // a seal, between the stepping stones
+      const gaps = row.pads ? [-4, 3, -2, 5, 0, -5, 2].filter(x => !row.items.some(item => Math.abs(item.start - HALF - x) < 0.5)) : [];
+      if (gaps.length) { const seal = model('seal', SEAL, { cast: false }), x = gaps[i % gaps.length]; seal.position.set(x, -1, 0); row.group.add(seal); row.seal = Object.assign(seal, { k: i }); }
+      continue;
+    }
+    if (row.type !== 'grass' || past > 18) continue;             // nobody ever sees further than that
+    // the drifts slump over the edge of whatever comes next
+    for (const [next, side] of [[before, 1], [after, -1]]) if (next && next.type !== 'grass' && next.type !== 'finish') { const wet = next.type === 'water';
+      row.group.add(model(`drift${side}${wet}`, () => [Array.from({ length: 46 }, (_, j) => S(0.66 + (j * 7 % 5) * 0.09, 0.05 + (j * 3 % 4) * 0.008, 0.1 + (j * 5 % 4) * 0.022, j % 3 ? SNOW : mix(SNOW, CHILL, 0.16), j * 0.77 - 17.3, 0, side * 0.47)), wet ? [F(70, 0.1, 0.1, ICE, 0, -0.14, side * 0.5), F(70, 0.3, 0.05, GLACIER, 0, -0.3, side * 0.51)] : []], { cast: false })); }
+    const forest = (from, to, s) => { for (let k = 0, x = from; x < to; k++, x += 0.82 + (k * 5 + i * 3 + 90) % 4 * 0.13) { const n = (k * 7 + i * 5 + (s > 0 ? 3 : 0) + 100) % 11; if (!outer.some(p => p.wide && Math.abs(p.x - s * x) < 1.55)) outer.push({ key: n < 4 ? (x > 9 ? 'tallpine' : 'pine') : n < 6 ? 'youngpine' : n === 6 ? 'frosttree' : n === 7 ? 'snowbank' : n === 8 ? 'tallpine' : n === 9 && x > 7.5 ? 'icespires' : 'snowbank', x: s * x }); } };
+    if (past > 5 && past < 11) { for (const s of [1, -1]) forest(4.9, 17, s); continue; }
+    if (past === 11) { for (let k = -2; k <= 2; k++) outer.push({ key: `cabin${(k + 5) % 3}`, x: k * 3.1, wide: true }); }
+    if (past > 11) { if (past === 14) for (let k = -2; k <= 2; k++) outer.push({ key: `peak${(k + 6) % 3}`, x: k * 5.6, wide: true }); for (const s of [1, -1]) forest(s > 0 ? 0 : 0.8, 17, s); continue; }
+    for (const s of [1, -1]) {
+      if (i >= 0 && past < 1 && (i * 3 + (s > 0 ? 1 : 0)) % 4 === 1 || i < 0 && i === -3) { const x = s * (8.5 + (i * 5 + 70) % 3 * 0.6); outer.push({ key: `cabin${(i + (s > 0 ? 1 : 0) + 9) % 3}`, x, wide: true }); (row.chimneys ??= []).push(x + 0.58); }
+      if (i % 2 === 0 && past < 1) outer.push({ key: 'lanternpost', x: s * 6.75 });
+      forest(7.25, 17, s);
+    }
+    if (i > 0 && past < 0 && i % 2 === 1 || past === 1) row.hares = [0, 1].map(k => ((i * 13 + k * 17) % 11) - 5).filter((x, k, all) => !row.blocked.has(x) && all.indexOf(x) === k && !row.picks.some(p => p.x === x)).slice(0, past === 1 ? 1 : 2).map((x, k) => { const hare = model('hare', HARE); Object.assign(hare, { home: x + 0.15, down: 0, k: i + k * 3 }); hare.position.set(hare.home, 0, -0.1); row.group.add(hare); return hare; });
+  }
+  // Past the finish: a frozen pond, and three who have been practising.
+  const row = rowAt(finishRow + 8), pond = model('pond', () => [sculpt(new THREE.CylinderGeometry(1, 1, 0.02, 40, 1), v => { const a = Math.atan2(v.z, v.x), q = Math.hypot(v.x, v.z) * (1 + 0.05 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 7)); v.set(Math.cos(a) * q * 3.5, v.y + 0.01, Math.sin(a) * q * 1.75); }, v => Math.hypot(v.x, v.z) > 0.5 ? mix(ICE, SNOW, 0.25) : ICE), [0, 1, 2, 3, 4].map(k => place(new THREE.TorusGeometry(0.5 + k * 0.13, 0.012, 3, 30, 3.4 + k * 0.4), SNOW, Math.sin(k * 2.2) * 1.6, 0.022, Math.cos(k * 3.1) * 0.7, -Math.PI / 2, 0, k)), Array.from({ length: 26 }, (_, k) => { const a = k / 26 * Math.PI * 2; return heap(0.42, 0.1 + k % 3 * 0.03, 0.24, Math.cos(a) * 3.6, 0, Math.sin(a) * 1.85, -a + Math.PI / 2); })], { cast: false });
+  row.group.add(pond);
+  skaters = [0, 1, 2].map(k => { const bird = model(`skater${k}`, () => [pengu(WOOLS[k], k !== 1), [1, -1].map(q => F(0.2, 0.03, 0.015, steel, 0.05, -0.005, q * 0.08))]); bird.scale.setScalar(1.35); row.group.add(bird); return bird; });
+}
+// Hares watch you come, then dive head first into the snow; seals come up to see what the fuss is.
+function snowfolk(row, dt) {
+  row.hares?.forEach(hare => {
+    const close = state === 'playing' && phase !== 'clear' && Math.abs(me.row - row.i) <= 1 && Math.abs(me.x - hare.home) < 1.9, was = hare.down; hare.down = clamp(hare.down + (close ? dt * 2.4 : -dt * 0.8), 0, 1);
+    const u = hare.down, t = clock * 1.1 + hare.k * 2.3, hop = Math.max(0, Math.sin(t)) ** 8;
+    hare.visible = u < 1; hare.position.y = u ? Math.sin(Math.min(1, u * 1.7) * Math.PI) * 0.42 - Math.max(0, u - 0.55) * 1.2 : hop * 0.14; hare.rotation.set(0, hare.k * 1.7 + Math.floor(t / (Math.PI * 2)) * 0.7, u ? -u * 1.9 : hop * 0.2);
+    if (was < 0.7 && u >= 0.7) { for (let i = 0; i < 9; i++) bits.add(hare.home + fx(0.2, -0.2), 0.05, -row.i - 0.1 + fx(0.2, -0.2), fx(1.4, -1.4), fx(2.6, 1), fx(1.4, -1.4), SNOW, fx(0.6, 0.3), fx(0.9, 0.5)); if (state === 'playing') noise(0.09, 0.05, 2600); }
+  });
+  if (row.seal) { const t = (clock * 0.32 + row.seal.k * 0.37) % 1, up = THREE.MathUtils.smoothstep(t, 0.1, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.72, 0.82)); row.seal.visible = up > 0.01; row.seal.position.y = lerp(-1.05, -0.36, up) + Math.sin(clock * 2.4) * 0.02; row.seal.rotation.y = Math.sin(clock * 0.9 + row.seal.k) * 0.8; }
+  row.chimneys?.forEach(x => { if (dt && fx() < dt * 1.6) puffs.add(x, 2.0, -row.i - 0.2, fx(0.35, 0.05), fx(0.9, 0.5), 0, mix(SNOW, grey, fx(0.3)), fx(1.5, 0.9), fx(0.34, 0.2)); });
+}
+function skate() {
+  skaters.forEach((bird, k) => {
+    const t = clock * (0.85 + k * 0.12) + k * 2.1, r = 1 - k * 0.24, x = Math.cos(t) * 2.7 * r, z = Math.sin(t * (k === 1 ? 2 : 1)) * 1.15 * r, dx = -Math.sin(t) * 2.7, dz = Math.cos(t * (k === 1 ? 2 : 1)) * 1.15 * (k === 1 ? 2 : 1), spin = Math.max(0, Math.sin(clock * 0.5 + k * 2.1) - 0.72) / 0.28, leap = k === 2 ? spin : 0;
+    bird.position.set(x, 0.05 + Math.sin(leap * Math.PI / 2) * 0.55, z); bird.rotation.set(0, Math.atan2(-dz, dx) + THREE.MathUtils.smoothstep(spin, 0, 1) * Math.PI * 6, Math.sin(clock * 5 + k) * 0.09);
+  });
+}
+// A six-armed flake for the air, instead of a plain square.
+function snowflake() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); g.translate(32, 32); g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round';
+  for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -27); g.moveTo(-9, -22); g.lineTo(0, -13); g.lineTo(9, -22); g.stroke(); }
+  return new THREE.CanvasTexture(cv);
+}
+let flake = null;
+
 // A surfboard: pointed at the nose, square at the tail, curling up at both ends. Its deck sits at water-walking height.
 function board(len, style) {
   const reach = len / 2 + 0.08, wide = x => 0.43 * (x > 0 ? (1 - x ** 2.4) ** 0.72 : (1 - Math.abs(x) ** 7 * 0.72) * (1 - x * x * 0.2)), lift = x => 0.09 * Math.abs(x) ** 5, wood = c('yellow', 0.45), M = c('magenta', 0.05), Y = c('yellow', 0.08), T = c('cyan', -0.1), N = c('blue', -0.45), C = mix(c('red', 0.1), orange, 0.35);
@@ -1157,9 +1322,10 @@ const THINGS = {
     [k * 0.36, 0.36, 0, k > 0 ? 0 : Math.PI, () => crabLegs(red, k)(), 0.2],
     [k * CLAW[0], CLAW[1], CLAW[2], k > 0 ? 1 : 2.4, () => crabClaw(red, k)(), 0.16, [[k * PINCER[0], PINCER[1], PINCER[2], () => crabPincer(red, k)(), k]]]]) },
   ball: { len: 1.2, roll: 0.6, by: 'a giant beach ball', parts: () => [red, white, blu, white, yel, white].map((col, i) => place(new THREE.SphereGeometry(0.6, 4, 12, i * Math.PI / 3, Math.PI / 3), col, 0, 0, 0, Math.PI / 2)) },
-  plow: { len: 2.3, by: 'a very chilly snowplow', parts: () => [B(1.2, 0.6, 0.76, orange, -0.4, 0.65, 0), B(0.6, 0.85, 0.74, orange, 0.4, 0.8, 0), B(0.4, 0.35, 0.78, glass, 0.42, 1, 0), CY(0.1, 0.1, 0.14, red, 0.4, 1.28, 0), S(0.5, 0.22, 0.35, white, -0.4, 0.97, 0), B(0.14, 0.62, 1, yel, 1.05, 0.42, 0, 0, 0, -0.25), B(0.4, 0.1, 0.3, ink, 0.82, 0.35, 0), wheels(0.26, 0.55, 0.38)] },
-  penguin: { len: 1.5, wobble: true, by: 'a sledding penguin', parts: () => [B(1.4, 0.1, 0.62, red, 0, 0.26, 0), [0.24, -0.24].map(z => B(1.4, 0.07, 0.07, steel, 0, 0.1, z)), S(0.5, 0.28, 0.3, ink, -0.05, 0.56, 0), S(0.46, 0.2, 0.24, white, -0.02, 0.46, 0), S(0.24, 0.25, 0.24, ink, 0.45, 0.82, 0), CO(0.09, 0.26, orange, 0.74, 0.82, 0, 0, 0, -Math.PI / 2), [0.19, -0.19].flatMap(z => [S(0.08, 0.09, 0.05, white, 0.55, 0.9, z), S(0.04, 0.045, 0.03, ink, 0.58, 0.9, z * 1.22)]), TO(0.22, 0.07, grn, 0.3, 0.68, 0, 0, Math.PI / 2), [0.36, -0.36].map(z => S(0.26, 0.05, 0.12, ink, -0.15, 0.62, z, z * -1.6)), [0.12, -0.12].map(z => S(0.16, 0.05, 0.08, orange, -0.6, 0.45, z))] },
-  snowball: { len: 1.3, roll: 0.65, by: 'a snowball. A BIG one', parts: () => [place(new THREE.IcosahedronGeometry(0.65, 2), white), R(0.16, mix(white, blu, 0.35), 0.5, 0.2, 0.3), R(0.16, mix(white, blu, 0.35), -0.4, 0.3, 0.35), R(0.15, mix(white, blu, 0.35), 0, -0.5, 0.35), CY(0.02, 0.03, 0.5, brown, 0.1, 0.65, 0.2, 0.3, 0, 0.4), CO(0.06, 0.3, orange, -0.1, -0.2, 0.7, Math.PI / 2)] },
+  plow: { len: 2.3, spray: true, by: 'a very chilly snowplow', parts: snowplow, wheels: [1, -1].flatMap(k => [0.46, -0.6].map(x => [x, 0.27, k * 0.36, 0.27, 0.17])) },
+  penguin: { len: 1.5, styles: 3, wobble: true, by: 'a sledding penguin', parts: sledger },
+  snowball: { len: 1.3, roll: 0.65, by: 'a snowball. A BIG one', parts: bigSnowball },
+  dogsled: { len: 2.6, styles: 2, wobble: true, by: 'two huskies in a hurry', parts: dogsled, legs: [[0.62, 0.23, 0], [0.78, -0.23, 1.3]].flatMap(([x, z, beat]) => [[x + 0.2, 0.38, z, beat, paws, 0.75], [x - 0.24, 0.38, z, beat + 2.6, paws, 0.75]]) },
   rex: { len: 2, wobble: true, by: 'a T-rex late for lunch', legs: [[-0.08, 0.8, 0.23, 0, rexLeg], [-0.08, 0.8, -0.23, Math.PI, rexLeg]], parts: () => {
     const { hide, dark, belly, claw } = REX, gum = c('red', -0.35);
     return [spine([[-1.36, 1.08, 0.012, 0.012], [-1.05, 0.93, 0.075, 0.065], [-0.66, 0.87, 0.17, 0.145], [-0.26, 0.9, 0.3, 0.25], [0.08, 1, 0.33, 0.275], [0.31, 1.18, 0.26, 0.22], [0.43, 1.37, 0.21, 0.18], [0.53, 1.52, 0.17, 0.16]], striped(REX, 62, 0.08, 0.86), 44),
@@ -1213,7 +1379,7 @@ const RIDES = {
   log: farmLog,
   barge: ferry,
   surfboard: board,
-  floe: len => [B(len, 0.26, 0.86, white, 0, -0.12, 0), B(len + 0.14, 0.24, 0.94, mix(white, c('cyan'), 0.5), 0, -0.27, 0), B(0.5, 0.05, 0.14, mix(white, c('cyan'), 0.3), len * 0.2, 0.02, 0.1, 0, 0.5), B(0.3, 0.05, 0.1, mix(white, c('cyan'), 0.3), -len * 0.25, 0.02, -0.15, 0, -0.4)],
+  floe: iceFloe,
   turtles: len => Array.from({ length: Math.max(1, Math.round(len)) }, (_, i) => { const x = -len / 2 + (i + 0.5) * len / Math.round(len); return [S(0.5, 0.24, 0.4, c('green', -0.45), x, -0.2, 0), S(0.36, 0.12, 0.28, grn, x, -0.03, 0), S(0.16, 0.13, 0.14, c('green', 0.15), x + 0.56, -0.16, 0), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, 0.11), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, -0.11), [0.36, -0.36].flatMap(z => [S(0.18, 0.05, 0.12, c('green', 0.15), x + 0.22, -0.24, z), S(0.14, 0.05, 0.1, c('green', 0.15), x - 0.3, -0.24, z)])]; }),
   meteor: len => [B(len, 0.3, 0.8, grey, 0, -0.16, 0), R(0.42, grey, -len / 2 + 0.25, -0.35, 0), R(0.4, grey, len / 2 - 0.25, -0.35, 0.05), R(0.45, grey, 0, -0.45, 0), CY(0.17, 0.14, 0.05, c('muted', -0.15), len * 0.22, 0, 0.12), CY(0.11, 0.09, 0.05, c('muted', -0.15), -len * 0.2, 0, -0.16), S(0.12, 0.06, 0.12, orange, -len / 2, -0.25, 0)],
 };
@@ -1225,7 +1391,7 @@ const PADS = {
   },
   crate,
   ring: () => [TO(0.33, 0.15, c('red', 0.15), 0, -0.1, 0, Math.PI / 2), CY(0.3, 0.3, 0.06, white, 0, -0.06, 0), [0, 1, 2, 3].map(i => B(0.14, 0.31, 0.34, white, Math.cos(i * 1.57 + 0.78) * 0.33, -0.1, Math.sin(i * 1.57 + 0.78) * 0.33, 0, -i * 1.57 + 0.78))],
-  ice: () => [CY(0.46, 0.5, 0.2, white, 0, -0.1, 0), CY(0.5, 0.42, 0.16, mix(white, c('cyan'), 0.5), 0, -0.26, 0)],
+  ice: icePad,
   satellite: () => [B(0.84, 0.1, 0.84, blu, 0, -0.05, 0), [-0.28, 0, 0.28].flatMap(v => [B(0.03, 0.12, 0.86, steel, v, -0.045, 0), B(0.86, 0.12, 0.03, steel, 0, -0.045, v)]), S(0.2, 0.2, 0.2, yel, 0, -0.25, 0)],
 };
 
@@ -1288,10 +1454,22 @@ const PROPS = {
   palm, umbrella: () => [CY(0.03, 0.03, 1.2, white, 0, 0.6, 0), CO(0.62, 0.36, red, 0, 1.25, 0), CO(0.36, 0.22, white, 0, 1.36, 0), B(0.5, 0.05, 0.8, c('cyan', 0.2), 0.05, 0.03, 0)],
   castle: () => [B(0.6, 0.4, 0.5, c('yellow', -0.12), 0, 0.2, 0), [[0.32, 0.26], [-0.32, 0.26], [0.32, -0.26], [-0.32, -0.26]].flatMap(([x, z]) => [CY(0.14, 0.16, 0.6, c('yellow', -0.05), x, 0.3, z), CO(0.17, 0.2, c('yellow', -0.25), x, 0.7, z)]), CY(0.015, 0.015, 0.4, ink, 0, 0.6, 0), B(0.2, 0.12, 0.02, red, 0.1, 0.74, 0)],
   bucket: () => [CY(0.28, 0.2, 0.42, blu, 0, 0.21, 0), CY(0.25, 0.25, 0.06, c('yellow', -0.1), 0, 0.42, 0), TO(0.25, 0.02, white, 0, 0.45, 0, 0.4), CY(0.02, 0.02, 0.5, red, 0.4, 0.2, 0.1, 0, 0, 0.3)],
-  pine: () => [CY(0.09, 0.12, 0.3, brown, 0, 0.15, 0), [0, 1, 2].flatMap(i => [CO(0.48 - i * 0.12, 0.5, leaf, 0, 0.48 + i * 0.32, 0), CO(0.3 - i * 0.07, 0.24, white, 0, 0.63 + i * 0.32, 0)])],
-  snowman: () => [S(0.36, 0.32, 0.36, white, 0, 0.28, 0), S(0.27, 0.25, 0.27, white, 0, 0.72, 0), S(0.2, 0.2, 0.2, white, 0, 1.08, 0), CO(0.05, 0.25, orange, 0, 1.08, 0.28, Math.PI / 2), S(0.03, 0.03, 0.03, ink, 0.07, 1.15, 0.18), S(0.03, 0.03, 0.03, ink, -0.07, 1.15, 0.18), TO(0.2, 0.06, red, 0, 0.92, 0, Math.PI / 2), CY(0.24, 0.24, 0.04, ink, 0, 1.25, 0), CY(0.15, 0.15, 0.22, ink, 0, 1.36, 0), [1, -1].map(s => CY(0.02, 0.02, 0.45, brown, s * 0.42, 0.8, 0, 0, 0, s * -1))],
-  iceblock: () => [B(0.72, 0.62, 0.72, mix(white, c('cyan'), 0.55), 0, 0.31, 0), B(0.5, 0.12, 0.5, white, 0.05, 0.64, 0), S(0.17, 0.09, 0.05, orange, 0, 0.33, 0.35), CO(0.09, 0.14, orange, -0.2, 0.33, 0.35, 0, 0, -Math.PI / 2)],
-  snowrock: () => rock(grey, white),
+  pine: () => fir(1, 1.15, 4), tallpine: () => fir(1.22, 2.0, 5, 1), youngpine: () => fir(0.72, 0.7, 3, 2, hex('#35877c'), hex('#6cc09a')), frosttree: () => farmTree(hex('#86aede'), hex('#f6fbff'), 1.05), snowbank: () => [heap(0.5, 0.2, 0.34, 0, 0, 0), heap(0.28, 0.13, 0.22, 0.34, 0, 0.14)], icespires: () => [crystals(), heap(0.34, 0.09, 0.3, 0, 0, 0)],
+  cabin0: () => cabin(0), cabin1: () => cabin(1), cabin2: () => cabin(2), peak0: peak(0), peak1: peak(1), peak2: peak(2), lanternpost: lanternPost, grandigloo: grandIgloo, icepalace: icePalace,
+  snowman: () => [heap(0.36, 0.3, 0.35, 0, 0.26, 0), heap(0.265, 0.24, 0.26, 0, 0.7, 0), heap(0.205, 0.2, 0.2, 0, 1.05, 0), CO(0.045, 0.26, orange, 0, 1.05, 0.29, Math.PI / 2), [1, -1].map(k => [O(0.028, 0.034, 0.02, ink, k * 0.075, 1.12, 0.175), O(0.04, 0.025, 0.015, hex('#ffb3bd'), k * 0.12, 1.02, 0.165)]), [-2, -1, 0, 1, 2].map(i => S(0.015, 0.015, 0.012, ink, i * 0.035, 0.95 + i * i * 0.008, 0.185)), [0.62, 0.74].map(y => S(0.028, 0.028, 0.02, ink, 0, y, 0.255)),
+    // scarf, topper with a sprig of holly, and arms wide open
+    place(new THREE.TorusGeometry(0.185, 0.055, 8, 20), WOOLS[0], 0, 0.89, 0, Math.PI / 2), [0, 1, 2, 3].map(i => F(0.1, 0.065, 0.035, i % 2 ? white : WOOLS[0], 0.11, 0.82 - i * 0.062, 0.24 + i * 0.008, -0.1)), CR(0.25, 0.25, 0.03, ink, 0, 1.22, 0, 0.05), CR(0.17, 0.155, 0.24, ink, 0, 1.35, 0, 0.05), CR(0.166, 0.16, 0.06, WOOLS[0], 0, 1.27, 0, 0.05), heap(0.15, 0.04, 0.15, 0, 1.47, 0), [1, -1].map(k => O(0.05, 0.022, 0.015, hex('#2f8a57'), 0.08 + k * 0.035, 1.29, 0.16, 0, 0, k * 0.5)), S(0.02, 0.02, 0.02, red, 0.08, 1.285, 0.175),
+    [1, -1].map(k => [rod([k * 0.22, 0.74, 0], [k * 0.52, 0.95, 0.04], 0.02, BARK), rod([k * 0.42, 0.88, 0.03], [k * 0.44, 1.02, 0.05], 0.013, BARK), O(0.055, 0.065, 0.04, WOOLS[1], k * 0.54, 0.99, 0.04)]),
+    // and a robin, who was here first
+    O(0.06, 0.055, 0.05, hex('#8a6244'), -0.42, 0.955, 0.03), O(0.035, 0.04, 0.04, hex('#f0642e'), -0.385, 0.95, 0.045), CO(0.012, 0.035, gold, -0.345, 0.975, 0.05, 0, 0, -Math.PI / 2)],
+  iceblock: () => [sculpt(new THREE.BoxGeometry(1, 1, 1, 6, 6, 6), v => { const soft = q => Math.sign(q) * (Math.abs(q * 2) - Math.abs(q * 2) ** 9 * 0.07) / 2; v.set(soft(v.x) * 0.76 * (1 - v.y * 0.05), 0.33 + soft(v.y) * 0.66, soft(v.z) * 0.72); }, v => mix(mix(GLACIER, ICE, clamp(v.y + 0.75, 0, 1)), SNOW, clamp(Math.sin(v.x * 7 + v.y * 9 + v.z * 4) * 2 - 1.2, 0, 0.6))), heap(0.36, 0.08, 0.34, 0.02, 0.66, 0), icicles(6, 0.6, 0, 0.64, 0.37), icicles(6, 0.6, 0.39, 0.64, 0, Math.PI / 2),
+    // frozen mid-swim, and not pleased
+    O(0.18, 0.115, 0.03, orange, 0.02, 0.32, 0.36), CO(0.1, 0.14, orange, -0.2, 0.32, 0.36, 0, 0, -Math.PI / 2), [0, 0.09].map(x => F(0.035, 0.17 - x * 0.5, 0.07, white, x, 0.32, 0.36)), O(0.03, 0.035, 0.02, white, 0.13, 0.35, 0.385), O(0.014, 0.018, 0.01, ink, 0.135, 0.35, 0.402), F(0.05, 0.012, 0.012, ink, 0.17, 0.28, 0.385, 0, 0, 0.4), [[0.24, 0.45], [0.27, 0.52]].map(([x, y], i) => S(0.022 - i * 0.006, 0.022 - i * 0.006, 0.012, SNOW, x, y, 0.365))],
+  firewood: () => [[0, 1, 2].flatMap(j => Array.from({ length: 4 - j }, (_, i) => { const x = (i - (3 - j) / 2) * 0.215, y = 0.11 + j * 0.185; return [CR(0.105, 0.105, 0.6, mix(LOGS, BARK, (i * 3 + j) % 3 * 0.3), x, y, 0, Math.PI / 2), CR(0.085, 0.085, 0.61, hex('#efc88e'), x, y, 0, Math.PI / 2), CR(0.045, 0.045, 0.62, hex('#d29a5c'), x, y, 0, Math.PI / 2)]; })), heap(0.27, 0.09, 0.32, 0, 0.6, 0), [1, -1].map(k => heap(0.12, 0.05, 0.28, k * 0.3, 0.4, 0)), rod([0.3, 0.5, 0.05], [0.52, 0.85, 0.05], 0.02, hex('#e0b070')), sculpt(new THREE.BoxGeometry(1, 1, 1, 3, 1, 1), v => { const t = v.x + 0.5; v.set(t * 0.17, v.y * (0.09 + t * 0.1), v.z * (0.05 - t * 0.035)); }, v => v.x > 0.3 ? white : red, 0.24, 0.49, 0.05, 0, 0, -0.6)],
+  icelantern: () => [heap(0.42, 0.13, 0.4, 0, 0, 0), Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2; return S(0.12, 0.12, 0.12, i % 2 ? SNOW : mix(SNOW, CHILL, 0.3), Math.cos(a) * 0.29, 0.14, Math.sin(a) * 0.29); }), Array.from({ length: 7 }, (_, i) => { const a = (i + 0.5) / 7 * Math.PI * 2; return S(0.115, 0.115, 0.115, i % 2 ? mix(SNOW, GLOW, 0.35) : SNOW, Math.cos(a) * 0.21, 0.32, Math.sin(a) * 0.21); }), [0, 1, 2, 3].map(i => S(0.11, 0.11, 0.11, mix(SNOW, GLOW, 0.2), Math.cos(i * 1.57 + 0.4) * 0.12, 0.48, Math.sin(i * 1.57 + 0.4) * 0.12)), S(0.12, 0.12, 0.12, SNOW, 0, 0.62, 0), O(0.2, 0.3, 0.2, GLOW, 0, 0.26, 0), moved(pengu(WOOLS[3]), 0.36, 0, 0.27, 0, 2.6).map(part => part)],
+  skis: () => [heap(0.42, 0.15, 0.36, 0, 0, 0), [[-0.12, 0.1], [0.08, -0.1]].map(([x, lean]) => sculpt(new THREE.BoxGeometry(1, 1, 1, 1, 14, 1), v => { const t = v.y + 0.5, tip = Math.max(0, t - 0.86) / 0.14; v.set(v.x * 0.115 * (1 - tip * 0.6), t * 1.35, v.z * 0.03 + tip * tip * 0.09); }, v => v.y > 0.22 || v.y < -0.1 ? hex('#e2453f') : Math.floor(v.y * 25) % 2 ? white : GLOW, x, 0, 0, -0.08, 0, lean)), [[-0.32, 0.3], [0.32, -0.28]].map(([x, lean], i) => moved([rod([0, 0, 0], [0, 1.0, 0], 0.016, steel), CR(0.035, 0.03, 0.14, ink, 0, 1.02, 0), O(0.075, 0.09, 0.05, WOOLS[1], 0, 1.13, 0), O(0.028, 0.05, 0.03, WOOLS[1], 0.075, 1.1, 0, 0, 0, -0.6), CR(0.055, 0.055, 0.04, white, 0, 1.03, 0)], x, 0, 0.08, 0, i * 3.1, lean))],
+  holly: () => [heap(0.4, 0.07, 0.36, 0, 0, 0), billow(0.36, 0.85, hex('#17503f'), hex('#3a9a62'), 0, 0.3, 0), billow(0.22, 0.85, hex('#17503f'), hex('#3a9a62'), 0.25, 0.2, 0.12), billow(0.22, 0.85, hex('#17503f'), hex('#3a9a62'), -0.24, 0.22, 0.1), heap(0.25, 0.09, 0.23, 0, 0.58, -0.02), heap(0.13, 0.06, 0.12, 0.27, 0.38, 0.1), Array.from({ length: 15 }, (_, i) => { const a = 0.1 + i * 0.2, y = 0.2 + (i * 5 % 4) * 0.085, q = 0.41 - (y - 0.2) * 0.35; return S(0.034, 0.034, 0.034, red, Math.cos(a) * q, y, Math.sin(a) * q * 0.95); })],
+  snowrock: () => { const stone = hex('#7486a8'), dark = hex('#4d5d80'); return [sculpt(new THREE.DodecahedronGeometry(1, 1), v => v.set(v.x * 0.41 * (1 + 0.1 * Math.sin(v.z * 5)), 0.24 + v.y * 0.33, v.z * 0.38), v => mix(dark, stone, clamp(v.y * 0.6 + 0.5, 0, 1)), 0, 0, 0, 0, 0.5), R(0.19, stone, 0.32, 0.11, 0.2), heap(0.34, 0.13, 0.31, -0.01, 0.52, 0), heap(0.15, 0.05, 0.14, 0.32, 0.28, 0.2), icicles(5, 0.42, 0, 0.47, 0.32), heap(0.3, 0.07, 0.2, -0.2, 0, 0.26)]; },
   fern: () => [0, 1, 2, 3, 4, 5, 6].map(i => S(0.36, 0.05, 0.1, i % 2 ? grn : leaf, Math.cos(i * 0.9) * 0.24, 0.3, -Math.sin(i * 0.9) * 0.24, 0, i * 0.9, 0.6)),
   dinoegg: () => {                                              // a speckled clutch in a nest of twigs, and one early riser
     const shell = c('cyan', 0.55), spot = c('magenta', 0.05), baby = REX.hide;
@@ -1313,7 +1491,6 @@ const PROPS = {
   barn: farmBarn, windmill, millsails,
   skyscraper: eggTower, liberhen,
   lighthouse: () => [0, 1, 2, 3, 4].map(i => CY(0.75 - i * 0.08, 0.83 - i * 0.08, 0.75, i % 2 ? white : red, 0, 0.38 + i * 0.75, 0)).concat([CY(0.6, 0.6, 0.1, ink, 0, 3.8, 0), CY(0.3, 0.3, 0.5, c('yellow', 0.4), 0, 4.1, 0), CO(0.48, 0.5, red, 0, 4.6, 0)]),
-  igloo: () => [S(1.6, 1.4, 1.4, white, 0, 0, 0), [0.35, 0.75, 1.1].map(y => TO(Math.sqrt(1 - (y / 1.4) ** 2) * 1.5, 0.04, mix(white, c('cyan'), 0.5), 0, y, 0, Math.PI / 2)), CY(0.6, 0.6, 0.8, white, 0, 0.2, 1.4, Math.PI / 2), CY(0.42, 0.42, 0.84, ink, 0, 0.2, 1.42, Math.PI / 2)],
   volcano: () => {
     const ash = mix(brown, BLACK, 0.5), clay = c('orange', -0.6), moss = c('green', -0.42), char = mix(ink, brown, 0.35), rough = (a, t) => Math.sin(a * 13 + t * 21) * 0.5 + Math.sin(a * 5 - t * 13) * 0.5;
     return [
@@ -1330,6 +1507,7 @@ const PROPS = {
       [0.35, 1.25, 2.6, 3.9, 5.1, 5.8].flatMap(a => [-1, -0.5, 0, 0.5, 1].map(f => again(Q(0.06, 0.42 - Math.abs(f) * 0.07, c('green', -0.45), c('green', 0.05), 0, 0, 0, 0.75), Math.sin(a) * 1.92, 0.04, Math.cos(a) * 1.92, 0, a + f * 0.9)))];
   },
   rocket: () => [CY(0.6, 0.7, 2.6, white, 0, 1.9, 0), CO(0.6, 1.1, red, 0, 3.75, 0), CY(0.28, 0.28, 0.1, glass, 0, 2.5, 0.6, Math.PI / 2), TO(0.28, 0.06, blu, 0, 2.5, 0.65), [0, 1, 2, 3].map(i => B(0.8, 0.9, 0.12, red, Math.cos(i * 1.57) * 0.8, 0.75, Math.sin(i * 1.57) * 0.8, 0, -i * 1.57)), CY(0.4, 0.55, 0.4, ink, 0, 0.45, 0)],
+  frostcoop: () => [PROPS.coop(), [1, -1].map(s => sculpt(new THREE.BoxGeometry(1, 1, 1, 8, 2, 10), v => { const x = v.x, z = v.z; v.set(x * 1.26 + (x * s > 0.4 ? 0.05 * Math.sin(z * 19) * s : 0), v.y * 0.13 + 0.015 * Math.sin(z * 9), z * 1.52); }, v => v.y > 0 ? SNOW : CHILL, s * 0.46, 1.85, 0, 0, 0, -s * 0.6)), O(0.12, 0.08, 0.77, SNOW, 0, 2.14, 0), Array.from({ length: 9 }, (_, i) => { const t = (i - 4) / 4; return S(0.045, 0.05, 0.045, [red, GLOW, hex('#4fc3a1'), hex('#5aa9ff')][i % 4], t * 1.0, 2.0 - Math.abs(t) * 0.68, 0.84); })],
   coop: () => [B(1.9, 1.1, 1.3, c('yellow', 0.05), 0, 0.85, 0), [1, -1].map(s => B(1.4, 0.12, 1.6, c('red', -0.2), s * 0.52, 1.72, 0, 0, 0, -s * 0.6)), B(0.95, 0.95, 1.28, c('yellow', 0.05), 0, 1.4, 0, 0, 0, Math.PI / 4), CY(0.32, 0.32, 0.06, ink, 0, 0.9, 0.64, Math.PI / 2), B(0.64, 0.45, 0.06, ink, 0, 0.66, 0.64), B(0.6, 0.06, 1, brown, 0, 0.2, 1.05, 0.42), [0.8, -0.8].flatMap(x => [0.5, -0.5].map(z => B(0.14, 0.5, 0.14, brown, x, 0.2, z))), S(0.13, 0.17, 0.08, white, 0, 1.5, 0.66)],
   chick: () => [O(0.2, 0.18, 0.21, yel, 0, 0.22, 0), O(0.15, 0.15, 0.145, c('yellow', 0.15), 0, 0.45, 0.04), CO(0.042, 0.1, orange, 0, 0.44, 0.21, Math.PI / 2), [1, -1].map(s => [O(0.028, 0.036, 0.028, ink, s * 0.075, 0.485, 0.155), O(0.01, 0.012, 0.01, WHITE, s * 0.078, 0.5, 0.18), again(Q(0.075, 0.2, c('yellow', 0.1), c('yellow', 0.4), 0, 0, 0, -1.9), s * 0.19, 0.28, 0.08, 0, s * 0.25, s * 0.5)]),
     [-0.5, 0, 0.5].map(a => Q(0.022, 0.12, yel, c('yellow', 0.4), 0, 0.57, 0.03, -0.2, 0, a)), Q(0.05, 0.14, yel, c('yellow', 0.4), 0, 0.25, -0.16, -0.8), [0.07, -0.07].map(x => [B(0.09, 0.03, 0.12, orange, x, 0.02, 0.05), CY(0.018, 0.018, 0.08, orange, x, 0.06, 0.01)])],
@@ -1542,8 +1720,8 @@ const WORLDS = [
     block: ['hydrant', 'bin', 'hotdog', 'citytree', 'mailbox', 'papers', 'bench', 'planter'], outer: ['streetlamp', 'streetlamp', 'streetlamp'], wide: true, cars: ['taxi', 'bus', 'icecream'], ride: 'barge', pad: 'crate', landmark: 'skyscraper', beside: 'liberhen', train: steel, air: { color: white, vy: -0.4, size: 0.08 }, root: 220, tempo: 0.17 },
   { name: 'Beaky Beach', hint: 'Watch for shadows — the seagulls want fries!', gulls: true, ground: [c('yellow', 0.35), c('yellow', 0.26)], road: c('yellow', -0.22), dash: c('yellow', 0.2), water: mix(c('cyan', 0.2), c('blue'), 0.25), sky: c('cyan', 0.5), fleck: white,
     block: ['umbrella', 'castle', 'bucket', 'palm'], outer: ['palm', 'umbrella', 'palm', 'castle'], cars: ['buggy', 'crab', 'ball'], ride: 'surfboard', pad: 'ring', landmark: 'lighthouse', train: c('cyan'), air: { color: white, vy: 0.1, size: 0.07 }, root: 294, tempo: 0.2 },
-  { name: 'Frosty Feathers', hint: 'Giant footprints? Watch for Yetis & Mammoths!', yeti: true, ground: [mix(white, c('blue'), 0.24), mix(white, c('blue'), 0.33)], road: mix(c('blue', 0.35), c('muted'), 0.45), dash: white, water: c('blue', -0.5), sky: mix(white, c('blue'), 0.35), fleck: mix(white, c('cyan'), 0.4),
-    block: ['pine', 'snowman', 'iceblock', 'snowrock'], outer: ['pine', 'pine', 'snowrock'], cars: ['plow', 'penguin', 'snowball'], ride: 'floe', pad: 'ice', landmark: 'igloo', train: grn, air: { color: white, vy: -1.3, size: 0.14 }, root: 330, tempo: 0.18 },
+  { name: 'Frosty Feathers', hint: 'Giant footprints? Watch for Yetis & Mammoths!', frost: true, yeti: true, ground: [hex('#e0ebfa'), hex('#d3e2f6')], road: hex('#94abd0'), dash: white, water: hex('#22709f'), sky: hex('#bcd8f3'), fleck: mix(white, c('cyan'), 0.4),
+    block: ['pine', 'snowman', 'iceblock', 'snowrock', 'firewood', 'icelantern', 'skis', 'holly'], outer: ['pine', 'pine', 'snowrock'], cars: ['plow', 'penguin', 'snowball', 'dogsled'], ride: 'floe', pad: 'ice', landmark: 'grandigloo', beside: 'icepalace', train: grn, air: { color: white, vy: -1.3, size: 0.2 }, root: 330, tempo: 0.18 },
   { name: 'Cluckassic Park', hint: 'Eyes on the sky — watch for pterodactyl shadows!', ptero: true, ground: [mix(c('green', -0.5), c('cyan', -0.5), 0.3), mix(c('green', -0.57), c('cyan', -0.57), 0.3)], road: mix(c('orange', -0.6), c('green', -0.6), 0.3), dash: c('green', -0.4), water: mix(c('green', -0.2), c('cyan', -0.1), 0.6), sky: c('green', -0.4), fleck: c('magenta', 0.1),
     block: ['fern', 'dinoegg', 'mossrock', 'jungletree'], outer: ['jungletree', 'fern', 'palm', 'jungletree'], cars: ['rex', 'trike', 'jeep'], ride: 'turtles', pad: 'lily', landmark: 'volcano', train: orange, air: { color: c('yellow', 0.4), vy: 0.3, size: 0.12 }, root: 196, tempo: 0.16 },
   { name: 'The Moooon', hint: 'Watch the launch rails — the cows found a rocket sled!', sled: true, ground: [mix(c('muted', 0.35), c('magenta'), 0.15), mix(c('muted', 0.25), c('magenta'), 0.15)], road: mix(c('muted', -0.3), c('magenta', -0.4), 0.4), dash: c('magenta'), water: mix(ink, c('magenta', -0.7), 0.4), sky: mix(ink, c('magenta', -0.7), 0.3), fleck: c('muted', -0.05), stars: true,
@@ -2031,6 +2209,12 @@ function strip(type, i) {
     if (world.farm && type === 'road') { const rut = mix(world.road, BLACK, 0.17), dust = mix(world.road, c('yellow', 0.2), 0.22); return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), [0.24, -0.24].map(z => [F(70, 0.012, 0.2, rut, 0, -0.047, z), Array.from({ length: 34 }, (_, j) => F(0.06, 0.014, 0.17, dust, j * 1.02 - 17 + variant * 0.1, -0.046, z, 0, j % 2 ? 0.5 : -0.5))]),
       scatter(16).map(([x, z], j) => [-1, 0, 1].map(k => place(new THREE.ConeGeometry(0.02, 0.12, 3), k ? SPRING : LEAFY, x + k * 0.04, 0, z * 0.12, 0, j, -k * 0.4))), Array.from({ length: 40 }, (_, j) => [0.5, -0.5].map(z => place(new THREE.ConeGeometry(0.032, 0.1 + (j * 3 % 4) * 0.02, 3), j % 2 ? world.ground[0] : world.ground[1], j * 0.86 - 17 + Math.sin(j * 5) * 0.12, -0.01, z, 0, j, Math.sin(j * 3) * 0.3))),
       scatter(10).map(([x, z], j) => S(0.05 + j % 3 * 0.015, 0.03, 0.045, mix(grey, world.road, 0.35), -x, -0.04, z))]; }
+    if (world.frost && type === 'grass') { const base = world.ground[variant % 2], hush = mix(base, CHILL, 0.32); return [F(70, 0.6, 1.02, base, 0, -0.3, 0),
+      scatter(12).map(([x, z], j) => again(place(new THREE.CircleGeometry(1, 16).scale(0.55 + j % 4 * 0.2, 0.13 + j % 3 * 0.04, 1), mix(base, WHITE, 0.4 + j % 3 * 0.1)), x, 0.008, z * 0.8, -Math.PI / 2)), scatter(16).map(([x, z], j) => again(place(new THREE.CircleGeometry(0.035, 4), WHITE), -x, 0.03, -z, -Math.PI / 2, 0, j)),
+      // somebody small has been by
+      Array.from({ length: 11 }, (_, j) => { const x = (variant * 4.3 - 9) + j * 0.24, z = Math.sin(j * 0.5 + variant) * 0.2 + (j % 2 ? 0.05 : -0.05); return [-0.45, 0, 0.45].map(a => F(0.075, 0.01, 0.016, hush, x + 0.03, 0.022, z + a * 0.06, 0, -a)); })]; }
+    if (world.frost && type === 'road') { const rut = mix(world.road, hex('#4c6796'), 0.3), sheen = mix(world.road, ICE, 0.55); return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), [0.24, -0.24].map(z => [F(70, 0.01, 0.19, rut, 0, -0.049, z), Array.from({ length: 56 }, (_, j) => [1, -1].map(k => F(0.1, 0.012, 0.03, mix(rut, world.road, 0.55), j * 0.62 - 17, -0.047, z + k * 0.04, 0, k * 0.7)))]),
+      scatter(6).map(([x, z], j) => again(place(new THREE.CircleGeometry(0.3 + j % 3 * 0.08, 12).scale(1.7, 0.6, 1), sheen), x, -0.038, z * 0.5, -Math.PI / 2)), Array.from({ length: 48 }, (_, j) => S(0.3 + (j * 7 % 5) * 0.06, 0.035, 0.05 + (j * 3 % 3) * 0.012, j % 4 ? SNOW : mix(SNOW, CHILL, 0.3), j * 0.73 - 17 + variant * 0.2, -0.05, -0.5))]; }
     if (type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0), scatter(22).map(([x, z], j) => j % 3 ? F(0.07, 0.1, 0.07, mix(world.ground[0], BLACK, 0.15), x, 0.03, z) : F(0.1, 0.06, 0.1, world.fleck, x, 0.02, z))];
     if (type === 'road') return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), Array.from({ length: 18 }, (_, j) => F(0.8, 0.03, 0.07, world.dash, j * 2.4 - 20.4, -0.045, -0.5)), scatter(10).map(([x, z]) => F(0.16, 0.02, 0.1, mix(world.road, BLACK, 0.2), x, -0.045, z * 0.7))];
     if (world.city && type === 'rail') return [F(70, 0.5, 1.02, hex('#8d857d'), 0, -0.3, 0), Array.from({ length: 50 }, (_, j) => F(0.24, 0.05, 0.84, hex('#6b4c38'), j * 0.7 - 17, -0.035, 0)), [0.26, -0.26].map(z => [F(70, 0.06, 0.05, hex('#dfe5ea'), 0, 0.01, z), F(70, 0.02, 0.12, hex('#5b5350'), 0, -0.03, z)]), [0.47, -0.47].map(z => [F(70, 0.07, 0.09, PETAL, 0, -0.01, z), Array.from({ length: 58 }, (_, j) => F(0.12, 0.075, 0.095, ink, j * 0.6 - 17, -0.009, z))]), scatter(40).map(([x, z], j) => F(0.07, 0.04, 0.06, hex(j % 2 ? '#a69e95' : '#746c65'), x, -0.035, z, 0, j))];
@@ -2044,7 +2228,7 @@ function strip(type, i) {
       [-8.5, -1.8, 4.9].map((x, j) => [B(0.22, 0.12, 0.18, red, x + variant * 0.6, -0.01, (j % 2 ? 0.22 : -0.22), 0, j * 1.3, 0.25), B(0.2, 0.05, 0.16, white, x + variant * 0.6, 0.04, (j % 2 ? 0.22 : -0.22), 0, j * 1.3, 0.25), F(0.22, 0.03, 0.045, yel, x + variant * 0.6 + 0.18, -0.032, (j % 2 ? 0.22 : -0.22), 0, 0.4)])]; }
     if (type === 'yeti') { const snow = mix(world.ground[0], c('blue', -0.12), 0.34), print = mix(c('blue', -0.38), c('cyan', -0.25), 0.4); return [F(70, 0.5, 1.02, snow, 0, -0.3, 0),
       [0.45, -0.45].map(z => F(70, 0.04, 0.08, white, 0, -0.035, z)),
-      Array.from({ length: 24 }, (_, j) => { const x = j * 1.5 - 17 + variant * 0.25, z = j % 2 ? 0.17 : -0.17; return [F(0.46, 0.022, 0.24, print, x, -0.042, z), [-0.08, 0, 0.08].map(tz => F(0.11, 0.022, 0.06, print, x + 0.31, -0.042, z + tz))]; }),
+      Array.from({ length: 24 }, (_, j) => { const x = j * 1.5 - 17 + variant * 0.25, z = j % 2 ? 0.17 : -0.17; return [O(0.24, 0.02, 0.125, mix(snow, WHITE, 0.6), x, -0.048, z), O(0.2, 0.022, 0.1, print, x, -0.042, z), [-0.095, -0.032, 0.032, 0.095].map((tz, k) => O(0.045, 0.02, 0.032, print, x + 0.255 - Math.abs(k - 1.5) * 0.022, -0.042, z + tz))]; }),
       [-9, -2.5, 4.2, 9.5].map((x, j) => R(0.11, mix(white, c('cyan'), 0.5), x + variant * 0.4, -0.01, j % 2 ? 0.39 : -0.39))]; }
     if (type === 'sled') { const scorch = mix(world.road, ink, 0.45); return [F(70, 0.5, 1.02, scorch, 0, -0.3, 0),
       F(70, 0.02, 0.32, mix(scorch, ink, 0.55), 0, -0.045, 0),
@@ -2056,6 +2240,7 @@ function strip(type, i) {
       [-7.8, -1.2, 5.4].map((x, j) => [S(0.18, 0.1, 0.16, bone, x + variant * 0.5, -0.01, j % 2 ? 0.2 : -0.2), [-0.07, 0.07].map(z => S(0.04, 0.04, 0.04, ink, x + variant * 0.5 + 0.11, 0.02, (j % 2 ? 0.2 : -0.2) + z))])]; }
     if (type === 'finish') return [F(70, 0.6, 1.02, world.ground[0], 0, -0.3, 0), Array.from({ length: 26 }, (_, j) => [0, 1].map(k => F(0.5, 0.04, 0.5, (j + k) % 2 ? white : ink, j * 0.5 - 6.25, 0.01, k * 0.5 - 0.25)))];
     const waves = world.stars ? scatter(34).map(([x, z], j) => F(j % 4 ? 0.05 : 0.1, 0.02, j % 4 ? 0.05 : 0.1, j % 3 ? white : yel, x, -0.39, z)) : scatter(20).map(([x, z], j) => F(0.35 + (j % 3) * 0.15, 0.02, 0.045, mix(world.water, WHITE, 0.35), x, -0.395, z));
+    if (world.frost) return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0), waves, scatter(26).map(([x, z], j) => again(place(new THREE.CylinderGeometry(0.06 + j % 4 * 0.025, 0.07 + j % 4 * 0.025, 0.05, 5 + j % 2), j % 3 ? SNOW : ICE), -x, -0.395, z, 0, j))];
     return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0), waves];
   }, { cast: false });
 }
@@ -2113,6 +2298,7 @@ function buildLevel(n) {
   rows = []; chicks = [];
   scene.background.copy(world.sky); scene.fog.color.copy(world.sky);
   air.material.color.copy(world.air.color); air.material.size = world.air.size;
+  const dot = world.frost ? flake ??= snowflake() : null; if (air.material.map !== dot) { air.material.map = dot; air.material.depthWrite = !dot; air.material.needsUpdate = true; }
 
   // Decide the order of the rows: gentle openings, then groups of danger with a rest between.
   const plan = ['grass', 'grass', 'grass'], groups = 4 + Math.min(Math.round(hard), 5);
@@ -2191,7 +2377,7 @@ function buildLevel(n) {
         const next = clamp(path + rint(-1, 1), -EDGE + 1, EDGE - 1);
         row.pads = true;
         for (let x = -EDGE; x <= EDGE; x++) if (x === path || x === next || random() < Math.max(0.25, 0.5 - hard * 0.04)) {
-          const mesh = model(`pad-${world.pad}`, PADS[world.pad], { cast: false }); mesh.position.x = x; mesh.rotation.y = world.pad === 'lily' ? x * 1.7 : 0; row.group.add(mesh);
+          const mesh = model(`pad-${world.pad}`, PADS[world.pad], { cast: false }); mesh.position.x = x; mesh.rotation.y = world.pad === 'lily' || world.pad === 'ice' ? x * 1.7 : 0; row.group.add(mesh);
           row.items.push({ start: x + HALF, len: 1, mesh, pad: true });
         }
         path = next;
@@ -2201,7 +2387,7 @@ function buildLevel(n) {
         for (let x = 0; ;) {
           const len = Math.max(2, Math.round((rnd(2.6, 4.4) - hard * 0.15) * 2) / 2), wait = rnd(1.5, 2.2 + Math.min(hard, 8) * 0.12);
           if (x + len + 1 > WRAP) break;
-          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : world.ride === 'barge' ? (row.items.length + i) % 3 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style), { cast: false }); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
+          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : world.ride === 'barge' || world.ride === 'floe' ? (row.items.length + i) % 3 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style), { cast: false }); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
           row.items.push({ start: x + len / 2, len, mesh });
           x += len + wait;
         }
@@ -2332,12 +2518,13 @@ function buildLevel(n) {
   for (const row of rows) for (const pick of row.picks) if (!strollTo(pick.x, row.i)) { row.blocked.clear(); row.innerProps.length = 0; }
   if (world.farm) farmland();
   screens = []; if (world.city) cityscape();
+  skaters = []; if (world.frost) frostland();
   // The coop, the landmark, and clear ground round them.
   for (const row of rows) if (row.i > finishRow && row.i < finishRow + 5) {
     row.innerProps = row.innerProps.filter(p => Math.abs(p.x) >= 9.5);
     row.outerProps = row.outerProps.filter(p => Math.abs(p.x) >= 9.5);
   }
-  const home = rowAt(finishRow + 2); put(home, 'coop', 0);
+  const home = rowAt(finishRow + 2); put(home, world.frost ? 'frostcoop' : 'coop', 0);
   plantThickets(); wakeVolcanoes();
   put(rowAt(finishRow + 3), world.landmark, -5); put(rowAt(finishRow + 4), world.beside ?? world.landmark, 6);
   sails = null; if (world.farm) { sails = put(rowAt(finishRow + 4), 'millsails', 6); sails.position.set(6, 3.88, 0.38); }
@@ -3151,6 +3338,7 @@ function draw(dt) {
 
   if (sails && !still) sails.rotation.z -= dt * (phase === 'clear' ? 4 : 1.1);
   if (world.city) cityLights(dt, still);
+  if (world.frost) skate();
   // Rows near the camera.
   const middle = Math.round(me.row), wide = camera.aspect > 1.2 && phase !== 'clear' && !onTitle;
   const minRow = middle - (wide ? 5 : 7), maxRow = middle + (wide ? 16 : 18);
@@ -3162,6 +3350,7 @@ function draw(dt) {
       b.rotation.y = Math.atan2(x - b.position.x, z - b.position.z) + Math.PI; b.position.set(x, 0.95 + Math.sin(t * 3.1) * 0.22 + beat * 0.03, z); b.wings.forEach((w, j) => { w.rotation.z = (j ? -1 : 1) * (0.45 + beat * 0.75); });
     }
     if (row.pigeons) flutterPigeons(row, still ? 0 : dt);
+    if (world.frost) snowfolk(row, still ? 0 : dt);
     if (row.type === 'road') for (const item of row.items) {
       const { mesh, thing } = item, x = itemX(row, item), vis = Math.abs(x) < 15.5 + item.len * 0.5;
       mesh.visible = vis; if (!vis) continue;
@@ -3170,6 +3359,7 @@ function draw(dt) {
       else if (thing.hover) { mesh.position.y = 0.05 + Math.sin(clock * 4 + item.start) * 0.09; mesh.rotation.x = Math.sin(clock * 2.3 + item.start) * 0.12; }
       else if (thing.wobble) { const s = Math.sin(clock * 11 + item.start); mesh.position.y = Math.abs(s) * (item.legs ? 0.07 : 0.13) - (item.legs ? 0.02 : 0.05); mesh.rotation.x = s * (item.legs ? 0.04 : 0.07); item.legs?.forEach(leg => { leg.rotation.z = Math.sin(clock * 11 + item.start + leg.beat) * leg.swing; for (const m of leg.pincers) m.rotation.z = -m.side * snap(clock * 1.1 + item.start + leg.beat); }); }
       else mesh.position.y = -0.05 + Math.abs(Math.sin(clock * 13 + item.start * 3)) * 0.035;
+      if (thing.spray && !still && fx() < dt * 14) puffs.add(x + Math.sign(row.speed) * 1.05, 0.12, -row.i + fx(0.5, -0.5), row.speed * 0.5, fx(1.5, 0.6), fx(1, -1), white, fx(0.6, 0.35), fx(0.5, 0.3));
       item.wheels?.forEach(w => { w.rotation.z = -x * Math.sign(row.speed) / w.r; });
     }
     if (row.type === 'water') {
