@@ -3351,6 +3351,7 @@ const worldName = n => worldAt(n).name + (n >= WORLDS.length ? ` ${Math.floor(n 
 const YETI = { fur: mix(white, c('cyan'), 0.08), shade: mix(white, c('blue', 0.1), 0.34), tip: mix(WHITE, c('cyan', 0.6), 0.12), skin: mix(c('blue', 0.05), c('cyan', 0.05), 0.4), deep: mix(c('blue', -0.35), c('cyan', -0.3), 0.35) };
 const bone = c('yellow', 0.72), gold = c('yellow', -0.04), night = c('muted', -0.62);
 const GINGER = { coat: c('yellow', 0.22), olive: mix(c('green', -0.62), c('orange', -0.62), 0.5), pouch: mix(c('green', -0.45), c('orange', -0.45), 0.5), hair: mix(c('orange', -0.32), c('red', -0.2), 0.2), light: c('orange', 0.12), kit: mix(c('muted', -0.72), BLACK, 0.35), strap: mix(brown, BLACK, 0.5) };   // Cluck Norris: hair, beard and gear
+const SANTA = { suit: c('red', -0.06), deep: c('red', -0.34), snow: mix(WHITE, c('cyan', 0.55), 0.14), hair: mix(WHITE, c('blue', 0.65), 0.1), belt: mix(ink, BLACK, 0.45), sack: mix(brown, c('orange', -0.38), 0.45), sackDark: mix(brown, BLACK, 0.32), holly: c('green', -0.25), rosy: mix(c('red', 0.25), c('magenta', 0.3), 0.35) };   // Santa Caws: velvet coat, snowy beard and toy sack
 const CHICKENS = [
   { name: 'Henrietta', quip: 'Just a regular chicken. Probably.', body: white, wing: mix(white, c('yellow', 0.1), 0.16), tips: mix(white, c('yellow', 0.05), 0.3), pitch: 1 },
   { name: 'Cluck Norris', quip: 'He never crossed the road. The road moved.', body: GINGER.coat, wing: mix(GINGER.coat, GINGER.hair, 0.3), tips: c('yellow', 0.5), pitch: 0.72, size: 1.06, comb: 'hero', coat: 'vest', tail: 0.75, wattle: 0, lid: 0.36, face: mix(c('orange', 0.3), c('red', 0.2), 0.35), trousers: GINGER.olive, boots: true,
@@ -3430,6 +3431,93 @@ const CHICKENS = [
       CY(0.07, 0.07, 0.15, ink, -0.02, 0.6, 0.5, Math.PI / 2), B(0.07, 0.5, 0.05, brown, 0.36, 0.835, 0.53, 0, 0, -1.03), B(0.1, 0.16, 0.06, ink, 0.61, 0.985, 0.53, 0, 0, -1.03), B(0.16, 0.04, 0.05, brown, -0.18, 0.5, 0.57, 0, 0, 0.54),
       [-0.018, 0, 0.018].map(o => F(0.8, 0.006, 0.006, bone, 0.2 + o * 0.5, 0.735 - o, 0.575, 0, 0, 0.54)), [0.55, 0.67].map(x => [1, -1].map(s => O(0.018, 0.018, 0.018, steel, x + s * 0.03, 0.95 + (x - 0.55) * 0.6 - s * 0.05, 0.53))),
       place(new THREE.TorusGeometry(0.4, 0.028, 6, 24).scale(0.98, 0.86, 1.6), brown, 0, 0.54, 0.02, 0, 0.75, 0.1)] },
+  { name: 'Santa Caws', quip: 'Checking his list. Clucking it twice.', body: white, wing: SANTA.suit, tips: WHITE, pitch: 0.6, size: 1.08, fat: 1.15, comb: 'santa', coat: 'vest', tail: 0.55, wattle: 0, lid: 0.14, face: SANTA.rosy, trousers: SANTA.deep, boots: true, santa: true,
+    extraFace: () => [
+      // half-moon gold wire spectacles perched cleanly around his twinkling eyes
+      [1, -1].flatMap(s => [
+        TO(0.082, 0.011, gold, s * 0.228, 0.335, -0.132, 0, s * 1.28),
+        B(0.014, 0.014, 0.17, gold, s * 0.212, 0.355, 0.005),
+      ]),
+      // slender curved bridge arching neatly above his beak
+      bend(0.009, 0.009, (p, t) => { const u = (t - 0.5) * 2; p.set(u * 0.185, 0.322 + (1 - u * u) * 0.016, -0.205 + u * u * 0.055); }, new V3(0, 1, 0), gold, gold),
+      // jolly rosy cheek puffs
+      [1, -1].map(s => O(0.038, 0.044, 0.05, SANTA.rosy, s * 0.192, 0.245, -0.15)),
+    ],
+    extraHead: () => {
+      const { suit, snow, hair } = SANTA, lock = (a, r, y, w, l, flare, tip = WHITE) => again(Q(w, l, hair, tip, 0, 0, 0, Math.PI - flare), Math.sin(a) * r, y, Math.cos(a) * r, 0, a);
+      return [
+        // red coat neckline & plush snowy-white fur collar
+        sculpt(new THREE.CylinderGeometry(0.222, 0.272, 0.24, 24, 4), v => v, suit, 0, -0.07, 0),
+        Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2; return O(0.068, 0.062, 0.068, i % 2 ? WHITE : snow, Math.sin(a) * 0.235, -0.04 + (i % 2) * 0.01, Math.cos(a) * 0.235); }),
+        // lush, billowing snowy-white Santa beard in soft layered locks + plump under-puffs
+        [-1.25, -0.95, -0.65, -0.35, -0.12, 0.12, 0.35, 0.65, 0.95, 1.25].flatMap(a => [
+          lock(Math.PI + a, 0.192, 0.2 + Math.abs(a) * 0.05, 0.078, 0.3 - Math.abs(a) * 0.055, 0.16),
+          lock(Math.PI + a * 0.78, 0.215, 0.12 + Math.abs(a) * 0.05, 0.076, 0.26 - Math.abs(a) * 0.05, 0.32, snow),
+        ]),
+        [[-0.08, 0.045, -0.25, 0.092], [0.08, 0.045, -0.25, 0.092], [0, -0.025, -0.27, 0.105], [0, -0.09, -0.258, 0.078]].map(([x, y, z, r], i) => O(r, r * 0.9, r * 0.82, i % 2 ? snow : WHITE, x, y, z)),
+        // grand curly snowy mustache either side of his beak
+        [1, -1].flatMap(s => [
+          bend(0.058, 0.022, (p, t) => p.set(s * (0.032 + t * 0.175), 0.18 - Math.sin(t * Math.PI * 0.75) * 0.045 + t * t * 0.035, -0.28 + t * 0.065), new V3(0, 0, 1), WHITE, snow),
+          O(0.034, 0.034, 0.034, WHITE, s * 0.212, 0.185, -0.215),
+        ]),
+        // bushy merry white eyebrows
+        [1, -1].map(s => O(0.09, 0.034, 0.054, WHITE, s * 0.165, 0.432, -0.16, 0, s * 0.4, -s * 0.14)),
+        // soft snowy-white hair curling round the back & sides
+        [-1.35, -0.95, -0.55, -0.18, 0.18, 0.55, 0.95, 1.35].flatMap(a => [
+          lock(a, 0.18, 0.39, 0.082, 0.29 - Math.abs(a) * 0.03, 0.24),
+          O(0.068, 0.064, 0.068, snow, Math.sin(a) * 0.195, 0.33, Math.cos(a) * 0.195),
+        ]),
+      ];
+    },
+    extraBody: () => {
+      const { suit, deep, snow, belt, sack, sackDark, holly } = SANTA;
+      const on = (x, y, z, out = 1.09) => { const p = plump(new V3(x, y, z).normalize()); return [p.x * out, 0.5 + (p.y - 0.5) * out, 0.02 + (p.z - 0.02) * out]; };
+      // classic curved red-and-white striped candy cane tucked into the sack
+      const cane = Array.from({ length: 12 }, (_, i) => {
+        const t = i / 11;
+        const p = t < 0.62 ? [0, t / 0.62 * 0.26, 0] : (() => { const a = (t - 0.62) / 0.38 * Math.PI; return [0.052 - Math.cos(a) * 0.052, 0.26 + Math.sin(a) * 0.062, 0]; })();
+        return O(0.021, 0.022, 0.021, i % 2 ? WHITE : red, ...p);
+      });
+      // wrapped gift box helper
+      const gift = (w, h, d, boxCol, ribCol, x, y, z, rx = 0, ry = 0, rz = 0) => moved([
+        B(w, h, d, boxCol, 0, 0, 0),
+        B(w + 0.012, h + 0.012, d * 0.24, ribCol, 0, 0, 0),
+        B(w * 0.24, h + 0.012, d + 0.012, ribCol, 0, 0, 0),
+        [1, -1].map(s => O(w * 0.22, h * 0.16, d * 0.16, ribCol, s * w * 0.18, h * 0.56, 0, 0, 0, -s * 0.35)),
+      ], x, y, z, rx, ry, rz);
+      return [
+        // crimson velvet Santa coat hugging his jolly belly
+        sculpt(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, 1.98), v => { plump(v); v.set(v.x * 1.075, 0.5 + (v.y - 0.5) * 1.06, 0.02 + (v.z - 0.02) * 1.065); }, v => mix(deep, suit, clamp(v.y * 0.9 + 0.45, 0, 1))),
+        // fluffy snowy-white fur hem all around the bottom of the coat
+        sculpt(new THREE.SphereGeometry(1, 32, 4, 0, Math.PI * 2, 1.9, 0.16), v => { plump(v); v.set(v.x * 1.1, 0.5 + (v.y - 0.5) * 1.06, 0.02 + (v.z - 0.02) * 1.095); }, WHITE),
+        Array.from({ length: 18 }, (_, i) => { const a = i / 18 * Math.PI * 2, [x, y, z] = on(Math.sin(a) * 0.92, -0.38, Math.cos(a) * 0.92, 1.1); return O(0.056, 0.056, 0.058, i % 2 ? WHITE : snow, x, y, z); }),
+        // front vertical white fur trim & gleaming gold buttons
+        [-0.3, -0.14, 0.04, 0.2, 0.36, 0.52].map((h, i) => { const [x, y, z] = on(0, h, -1, 1.08); return O(0.048, 0.052, 0.036, i % 2 ? WHITE : snow, x, y, z); }),
+        [-0.28, 0.24, 0.44].map(h => { const [x, y, z] = on(0, h, -1, 1.13); return O(0.02, 0.02, 0.018, gold, x, y, z); }),
+        // wide black leather Santa belt & big gleaming open gold buckle
+        sculpt(new THREE.SphereGeometry(1, 32, 4, 0, Math.PI * 2, 1.62, 0.24), v => { plump(v); v.set(v.x * 1.115, 0.5 + (v.y - 0.5) * 1.06, 0.02 + (v.z - 0.02) * 1.11); }, belt),
+        [B(0.14, 0.026, 0.032, gold, 0, 0.472, -0.456), B(0.14, 0.026, 0.032, gold, 0, 0.362, -0.456), [1, -1].map(s => B(0.025, 0.134, 0.032, gold, s * 0.058, 0.417, -0.456)), B(0.072, 0.082, 0.018, belt, 0, 0.417, -0.45), B(0.05, 0.018, 0.028, gold, 0.02, 0.417, -0.464)],
+        // brown leather strap slung over his right shoulder from his belt back to the toy sack
+        Array.from({ length: 18 }, (_, i) => { const t = i / 17, a = -0.3 + t * 2.85, [x, y, z] = on(0.32 + Math.sin(a) * 0.38, Math.sin(a) * 0.78 + 0.08, -Math.cos(a) * 0.92, 1.105); return O(0.026, 0.026, 0.026, sackDark, x, y, z); }),
+        // bulging burlap gift sack slung across his back, overflowing with presents & a candy cane!
+        moved([
+          sculpt(new THREE.SphereGeometry(1, 18, 14), v => {
+            const sag = v.y < 0 ? 1 + (-v.y) * 0.18 : 1 - v.y * 0.28;
+            const lump = 1 + Math.sin(v.x * 5 + v.z * 4) * 0.055;
+            v.set(v.x * 0.215 * sag * lump, v.y * 0.245, v.z * 0.195 * sag * lump);
+          }, v => mix(sackDark, sack, clamp(v.y * 0.8 + 0.55, 0, 1)), 0, 0, 0),
+          // cinched golden rope & ruffled sack mouth
+          TO(0.118, 0.022, gold, 0, 0.215, 0, Math.PI / 2),
+          [[-0.04, 0.18, 0.12, 0.4], [0.03, 0.17, 0.125, -0.35]].map(([x, y, z, rz]) => CY(0.01, 0.012, 0.1, gold, x, y, z, 0.2, 0, rz)),
+          Array.from({ length: 8 }, (_, i) => { const a = i / 8 * Math.PI * 2; return O(0.05, 0.052, 0.045, i % 2 ? sack : sackDark, Math.sin(a) * 0.115, 0.255, Math.cos(a) * 0.105, 0.25, a); }),
+          // overflowing presents + candy cane
+          gift(0.135, 0.135, 0.135, holly, gold, -0.055, 0.295, -0.01, 0.15, 0.35, 0.22),
+          gift(0.115, 0.125, 0.115, blu, red, 0.068, 0.285, 0.035, -0.18, -0.4, -0.24),
+          gift(0.09, 0.095, 0.09, yel, red, -0.015, 0.31, 0.075, 0.25, 0.6, -0.1),
+          moved(cane, 0.085, 0.24, -0.035, 0.12, 0.55, -0.32),
+        ], 0.02, 0.67, 0.56, 0.2, 0.08, -0.12),
+      ];
+    } },
 ];
 // Jim's California hen: built from the same sculpted shapes as the playable chickens, then glammed right up.
 const CALIHEN = { body: c('yellow', 0.22), wing: c('magenta', 0.15), tips: c('orange', 0.4), tail: 1.25, lashes: true, beak: c('orange', 0.15), face: c('red', 0.05),
@@ -3481,6 +3569,20 @@ const COMBS = {
   tuft: () => [-0.6, -0.2, 0.25, 0.65].map((a, i) => Q(0.035, 0.2 + (i % 2) * 0.05, yel, c('yellow', 0.5), a * 0.05, 0.44, 0, 0.25 - (i % 2) * 0.4, 0, -a)),
   antenna: () => [CY(0.06, 0.08, 0.05, grey, 0, 0.49, 0), CY(0.018, 0.018, 0.28, grey, 0, 0.62, 0), TO(0.045, 0.012, gold, 0, 0.62, 0, Math.PI / 2), O(0.065, 0.065, 0.065, red, 0, 0.79, 0)],
   bent: () => [O(0.035, 0.06, 0.15, c('red', -0.4), 0, 0.47, 0), O(0.035, 0.12, 0.055, c('red', -0.4), 0.08, 0.53, -0.09, 0, 0, -0.9), O(0.036, 0.08, 0.055, c('red', -0.4), 0, 0.52, 0.03), O(0.033, 0.05, 0.05, c('red', -0.5), 0, 0.5, 0.13)],
+  santa: () => {
+    const fur = SANTA.snow, tip = [-0.44, 0.585, 0.19];
+    return [
+      TO(0.222, 0.072, WHITE, 0, 0.505, 0, Math.PI / 2),
+      Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2; return O(0.082, 0.074, 0.082, i % 2 ? WHITE : fur, Math.cos(a) * 0.228, 0.51 + (i % 2) * 0.012, Math.sin(a) * 0.228); }),
+      bend(0.232, 0.028, (p, t) => p.set(-0.05 * t - 0.37 * t * t, 0.51 + Math.sin(t * Math.PI * 0.88) * 0.44 - t * t * 0.06, 0.18 * t * t), new V3(0.4, 0, 0.916), SANTA.deep, SANTA.suit),
+      O(0.095, 0.095, 0.095, WHITE, ...tip),
+      [[0.055, 0.02, 0], [-0.05, 0.03, 0.02], [0, 0.055, -0.02], [0.02, -0.05, 0.03], [0, 0, 0.055], [-0.02, -0.02, -0.05]].map(([dx, dy, dz], i) => O(0.056, 0.056, 0.056, i % 2 ? WHITE : fur, tip[0] + dx, tip[1] + dy, tip[2] + dz)),
+      // holly sprig tucked into the front-right fur brim
+      again(Q(0.048, 0.13, SANTA.holly, grn, 0, 0, 0, 0.4, 0, -0.85), 0.19, 0.535, -0.18, 0.2, 0.55),
+      again(Q(0.044, 0.115, SANTA.holly, grn, 0, 0, 0, 0.55, 0, 0.65), 0.19, 0.535, -0.18, 0.15, 0.55),
+      [[0, 0.014, -0.014], [0.022, -0.008, -0.01], [-0.02, -0.01, -0.012]].map(([dx, dy, dz]) => O(0.02, 0.02, 0.02, red, 0.195 + dx, 0.54 + dy, -0.205 + dz)),
+    ];
+  },
   none: () => [B(0.01, 0.01, 0.01, red, 0, 0.3, 0)],
 };
 
@@ -3552,7 +3654,7 @@ const SHAPES = {
   thigh: k => k.coat === 'robot' ? [B(0.13, 0.12, 0.14, k.wing, 0, 0.01, 0)] : [O(0.105, 0.115, 0.125, k.trousers ?? mix(k.body, c('orange', -0.5), k.disco ? 0 : 0.1), 0, 0.015, 0.01)],
   leg(k) {
     const color = k.leg ?? orange, dark = mix(color, BLACK, 0.45);
-    if (k.boots) return [CY(0.078, 0.07, 0.1, k.trousers, 0, -0.045, 0), O(0.082, 0.03, 0.082, k.trousers, 0, -0.085, 0), CY(0.066, 0.07, 0.11, GINGER.kit, 0, -0.125, 0), O(0.078, 0.055, 0.135, GINGER.kit, 0, -0.175, -0.055), O(0.086, 0.022, 0.145, BLACK, 0, -0.208, -0.055), [0, 1, 2].map(i => B(0.075, 0.012, 0.014, steel, 0, -0.1 - i * 0.026, -0.069 - i * 0.012))];
+    if (k.boots) return [CY(0.078, 0.07, 0.1, k.trousers, 0, -0.045, 0), O(0.082, 0.03, 0.082, k.trousers, 0, -0.085, 0), k.santa ? TO(0.076, 0.024, WHITE, 0, -0.084, 0, Math.PI / 2) : [], CY(0.066, 0.07, 0.11, GINGER.kit, 0, -0.125, 0), O(0.078, 0.055, 0.135, GINGER.kit, 0, -0.175, -0.055), O(0.086, 0.022, 0.145, BLACK, 0, -0.208, -0.055), [0, 1, 2].map(i => B(0.075, 0.012, 0.014, k.santa ? gold : steel, 0, -0.1 - i * 0.026, -0.069 - i * 0.012))];
     const toe = (a, l) => [again(CY(0.02, 0.032, l, color, 0, 0, -l / 2, -Math.PI / 2), 0, -0.2, 0, 0, a), again(CO(0.02, 0.055, dark, 0, -0.004, -l - 0.02, -Math.PI / 2), 0, -0.2, 0, 0, a)];
     return [CY(0.034, 0.03, 0.22, color, 0, -0.1, 0), O(0.045, 0.035, 0.045, color, 0, -0.19, 0), toe(0, 0.19), toe(0.55, 0.16), toe(-0.55, 0.16), toe(Math.PI, 0.09)];
   },
@@ -3599,7 +3701,9 @@ const ALP_THOUGHTS = ['Is that a pretzel?', 'My lederhosen itch.', 'Who IS that 
 const MOON_THOUGHTS = ['One small cluck...', 'Is it REALLY cheese?', 'My feathers feel light!', 'Look, Earth!', 'Did that cow just fly?', 'Beam me up!', 'Zero gravity, zero chill.'];
 const BEACH_THOUGHTS = ['Forgot my sunblock!', 'Sand in my feathers...', 'Watch out for that crab!', 'Surf’s up, cluck’s up!', 'Do gulls share fries?', 'Where’s my towel?'];
 const PARK_THOUGHTS = ['Did the ground just shake?', 'Clever girl...', 'Do NOT move a muscle.', 'Is that a giant lizard?', 'I prefer my eggs unhatched!', 'Hold onto your feathers!'];
+const SANTA_THOUGHTS = ['Ho ho bawk!', 'Checking my list... twice.', 'Naughty or nice corn?', 'Where did I park the sleigh?', 'Chimneys get tighter every year.', 'Cookies? I prefer scratch.', 'On Dasher! On Clucker!'];
 const jim = () => CHICKENS[look.chicken].jim;
+const santa = () => CHICKENS[look.chicken].santa;
 const POOFS = ['POOF!', 'BA-GAWK!', 'SQUAWK!', 'FLOOF!', 'BOK BOK BOOM!', 'FEATHERS!'], SPLASHES = ['SPLOOSH!', 'BLUB BLUB!', 'SOGGY!', 'BA-GLUB!'];
 
 // ---- Sounds the frame's beeps can't do ---------------------------------------------------------
@@ -3639,6 +3743,15 @@ function pluck(freq, at, volume) {
 function twang(at = 0) {
   const strum = (t, v) => [196, 246.9, 293.7, 392].forEach((f, i) => pluck(f, at + t + i * 0.014, v));
   pluck(98, at, 0.32); strum(0.2, 0.13); pluck(146.8, at + 0.4, 0.32); strum(0.6, 0.13); pluck(123.5, at + 0.8, 0.3); pluck(146.8, at + 0.95, 0.3); pluck(98, at + 1.1, 0.34); strum(1.12, 0.17);
+}
+// Sleigh bells for Santa Caws: three crisp metallic jingle shakes.
+function jingle(at = 0) {
+  if (!audible()) return;
+  const base = _audio.currentTime + at;
+  [0, 0.14, 0.28].forEach((dt, j) => {
+    [2349, 2794, 3520, 4186, 4699].forEach((f, i) => tone(base + dt + i * 0.009, f * (1 + (j % 2) * 0.015), 0.16 + j * 0.04, 'sine', 0.022));
+    [3136, 3951].forEach((f, i) => tone(base + dt + 0.01 + i * 0.012, f, 0.12, 'triangle', 0.014));
+  });
 }
 function bok(volume = 0.2) { play(`bok${Math.floor(fx(5))}`, volume * 1.5, throat()); }
 function tone(t, freq, seconds, type, volume) {
@@ -3731,7 +3844,8 @@ function crow() {
   show_off.crow = CROW / rate; show_off.full = show_off.crow; me.idle = me.rest = 0;
   show_off.voice = play('crow', 0.65, rate);
   if (CHICKENS[look.chicken].guitar) twang(1.9 / rate);
-  if (!menu()) say('COCK-A-DOODLE-DOO!', me.x, 2.7, -me.row, true);
+  if (CHICKENS[look.chicken].santa) jingle(0.2);
+  if (!menu()) say(CHICKENS[look.chicken].santa ? 'HO-HO-DOODLE-DOO!' : 'COCK-A-DOODLE-DOO!', me.x, 2.7, -me.row, true);
 }
 function hush() { show_off.flap = show_off.crow = 0; for (const id of show_off.timers) clearTimeout(id); show_off.timers.length = 0; try { show_off.voice?.stop(); } catch {} show_off.voice = null; }
 
@@ -4232,6 +4346,7 @@ function buildLevel(n) {
   goTo(0, 0); furthest = 0; me.safe = { x: 0, row: 0 };
   beast = { row: null, phase: 'idle', t: 0, mam: false, cooldown: 0.6 };
   rocketCow = { row: null, phase: 'idle', t: 0, cooldown: 0.8 };
+  pteroSwarm = { row: null, phase: 'idle', t: 0, cooldown: 1.0 };
   moonLaunch = { ignited: false, blasted: false };
   chicken.visible = true; chicken.rotation.set(0, 0, 0);
   if (parts.buttFlame) parts.buttFlame.visible = false;
@@ -4249,10 +4364,15 @@ function trainState(row) {
   return _trainOut;
 }
 // The shadows ahead of a flock make one steady sweep, from off one side to off the other, slipping away just as the flock arrives.
-function sweepShadows(row, small, large, vary, flap) {
-  const u = (T + row.shift) % row.period, since = u > row.period - row.lead ? u - row.period + row.lead : u + row.lead, p = since / (row.lead + 0.45);
-  row.shadows.visible = p < 1;
-  if (p >= 1) return;
+function sweepShadows(row, small, large, vary, flap, sinceOverride = null) {
+  let since = sinceOverride;
+  if (since === null) {
+    const u = (T + row.shift) % row.period;
+    since = u > row.period - row.lead ? u - row.period + row.lead : u + row.lead;
+  }
+  const p = since / (row.lead + 0.45);
+  row.shadows.visible = since >= 0 && p < 1;
+  if (!row.shadows.visible) return;
   row.shadows.position.x = row.dir * lerp(-24, 24, p);
   row.shadows.children.forEach((sh, k) => { sh.scale.setScalar(lerp(small, large, p) * vary(k)); flap?.(sh, k); });
 }
@@ -4312,6 +4432,34 @@ function stepSled(dt) {
   const r = rocketCow.row;
   if (rocketCow.phase === 'warn' && rocketCow.t >= r.lead) { rocketCow.phase = 'run'; rocketCow.t -= r.lead; }
   else if (rocketCow.phase === 'run' && rocketCow.t >= r.run) { rocketCow.row = null; rocketCow.phase = 'idle'; rocketCow.t = 0; rocketCow.cooldown = 4.2; }
+}
+let pteroSwarm = { row: null, phase: 'idle', t: 0, cooldown: 0 };
+const _pteroOut = { x: -999, here: false, warn: false, near: 0, since: -1 };
+function pteroState(row) {
+  if (pteroSwarm.row !== row || pteroSwarm.phase === 'idle') { _pteroOut.x = -999; _pteroOut.here = false; _pteroOut.warn = false; _pteroOut.near = 0; _pteroOut.since = -1; return _pteroOut; }
+  const lead = row.lead, run = row.run, reach = row.reach;
+  if (pteroSwarm.phase === 'warn') { _pteroOut.x = -row.dir * reach; _pteroOut.here = false; _pteroOut.warn = true; _pteroOut.near = clamp(pteroSwarm.t / lead, 0.01, 1); _pteroOut.since = pteroSwarm.t; return _pteroOut; }
+  _pteroOut.x = row.dir * (-reach + 2 * reach * pteroSwarm.t / run); _pteroOut.here = true; _pteroOut.warn = pteroSwarm.t < run * 0.6; _pteroOut.near = 0; _pteroOut.since = lead + pteroSwarm.t;
+  return _pteroOut;
+}
+function stepPtero(dt) {
+  if (pteroSwarm.phase === 'idle') {
+    pteroSwarm.cooldown = Math.max(0, pteroSwarm.cooldown - dt);
+    if (pteroSwarm.cooldown > 0 || phase !== 'play') return;
+    let pick = null, best = Infinity;
+    for (let i = Math.round(me.row) - 1; i <= Math.round(me.row) + 5; i++) {
+      const r = rowAt(i);
+      if (r?.type !== 'ptero') continue;
+      const d = r.i - me.row, sc = d >= -0.5 ? d : Math.abs(d) + 6;
+      if (sc < best) { best = sc; pick = r; }
+    }
+    if (pick) { pteroSwarm.row = pick; pteroSwarm.phase = 'warn'; pteroSwarm.t = 0; pick.rung = 0; pick.called = false; pick.swooped = false; }
+    return;
+  }
+  pteroSwarm.t += dt;
+  const r = pteroSwarm.row;
+  if (pteroSwarm.phase === 'warn' && pteroSwarm.t >= r.lead) { pteroSwarm.phase = 'run'; pteroSwarm.t -= r.lead; }
+  else if (pteroSwarm.phase === 'run' && pteroSwarm.t >= r.run) { pteroSwarm.row = null; pteroSwarm.phase = 'idle'; pteroSwarm.t = 0; pteroSwarm.cooldown = 5.5; }
 }
 
 // ---- Playing -----------------------------------------------------------------------------------
@@ -4422,7 +4570,7 @@ function choose(step) {
   if (pickRow === 1) look.hat = turn(look.hat, HATS.length);
   if (pickRow === 2) { const next = turn(look.level, unlocked + 1); if (next !== look.level) { look.level = next; buildLevel(next); } }
   dress(); me.squash = 1; showChoices(); keep('look', look);
-  if (pickRow === 0) { if (CHICKENS[look.chicken].guitar) twang(0.1); bok(0.4); } else sound(520, 0.07, 'triangle', 780, 0.1);
+  if (pickRow === 0) { if (CHICKENS[look.chicken].guitar) twang(0.1); if (CHICKENS[look.chicken].santa) jingle(0.05); bok(0.4); } else sound(520, 0.07, 'triangle', 780, 0.1);
 }
 function surprise() {
   look.chicken = (look.chicken + 1 + Math.floor(fx(CHICKENS.length - 1))) % CHICKENS.length; look.hat = 1 + Math.floor(fx(HATS.length - 1));
@@ -4541,6 +4689,7 @@ function update(dt) {
   T += dt; phaseTime += dt; herdNoise = 0; herdRate = 1;
   stepBeast(dt);
   stepSled(dt);
+  stepPtero(dt);
   ring();
   // A Steam Controller still in keyboard mode types Enter for A, and Enter has no other job mid-round.
   if (wasPressed('flap') || (phase !== 'clear' && _stepPressed.has('Enter'))) flapAbout();
@@ -4583,7 +4732,7 @@ function update(dt) {
     if (move) { if (!wanted && me.held > 0.3) me.held = 0.22; hop(...move); }
   }
   me.idle += dt; me.rest += dt;
-  if (me.idle > 6) { me.idle = 0; const list = world.alpine ? ALP_THOUGHTS : world.moon ? MOON_THOUGHTS : jim() ? (world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS) : world.beach ? BEACH_THOUGHTS : world.park ? PARK_THOUGHTS : THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
+  if (me.idle > 6) { me.idle = 0; const list = santa() ? SANTA_THOUGHTS : world.alpine ? ALP_THOUGHTS : world.moon ? MOON_THOUGHTS : jim() ? (world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS) : world.beach ? BEACH_THOUGHTS : world.park ? PARK_THOUGHTS : THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
 
   // What is in the rows the chicken overlaps?
   for (const i of [Math.floor(me.row), Math.ceil(me.row)]) {
@@ -4594,7 +4743,7 @@ function update(dt) {
     if (row.type === 'gulls') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a seagull frenzy after your fries'); }
     if (row.type === 'yeti') { const t = beastState(row); if (t.here && Math.abs(t.x - me.x) < (t.mam ? 1.65 : row.half) + 0.15) return lose(t.mam ? 'a woolly mammoth on a rampage' : 'an abominable snowman in a hurry'); }
     if (row.type === 'sled') { const t = sledState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) { play('moo', 0.28, 1.15); return lose('a cow on a runaway rocket sled. Mooo!'); } }
-    if (row.type === 'ptero') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a dive-bombing pterodactyl'); }
+    if (row.type === 'ptero') { const t = pteroState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a dive-bombing pterodactyl'); }
     for (const pick of row.picks) if (!pick.got && Math.abs(pick.x - me.x) < 0.55) {
       pick.got = true; pick.mesh.visible = false;
       for (let k = 0; k < 10; k++) bits.add(pick.x, 0.5, -i, fx(2.5, -2.5), fx(5, 2), fx(2.5, -2.5), yel, 0.6, 0.7);
@@ -4608,8 +4757,9 @@ function update(dt) {
 function ring() {
   if (beast.row) yetiAlert(beast.row);
   if (rocketCow.row) sledAlert(rocketCow.row);
+  if (pteroSwarm.row) pteroAlert(pteroSwarm.row);
   for (let i = Math.round(me.row) - 2; i <= me.row + 7; i++) {
-    const row = rowAt(i); if (row?.type === 'trail') rumble(row); if (row?.type === 'gulls') gullAlert(row); if (row?.type === 'ptero') pteroAlert(row); if (row?.type !== 'rail') continue;
+    const row = rowAt(i); if (row?.type === 'trail') rumble(row); if (row?.type === 'gulls') gullAlert(row); if (row?.type !== 'rail') continue;
     const t = trainState(row), beat = t.warn ? Math.floor(T / 0.25) : 0;
     if (beat && beat !== row.rung) sound(beat % 2 ? 988 : 830, 0.12, 'triangle', undefined, 0.07);
     if (t.here && !row.roared) {
@@ -4622,9 +4772,9 @@ function ring() {
   }
 }
 
-// Pterodactyls: giant wing shadows sweep the clearing, fierce prehistoric screeches echo, then they dive low!
+// Pterodactyls: one swarm at a time when nearby — giant wing shadows sweep the clearing, fierce screeches echo, then they dive low!
 function pteroAlert(row) {
-  const t = trainState(row), loud = t.here ? 1 : t.near, beat = loud ? Math.floor(T / 0.42) : 0;
+  const t = pteroState(row), loud = t.here ? 1 : t.near, beat = loud ? Math.floor(T / 0.42) : 0;
   if (t.near > 0 && !row.called) {
     play('ptero', 0.26, fx(1.08, 0.96));
     if (phase !== 'clear') say('SKREEEEAAAK!', -row.dir * 4.5, 1.8, -row.i);
@@ -4720,15 +4870,15 @@ function gullAlert(row) {
 function rumble(row) {
   const t = trainState(row), loud = t.here ? 1 : t.near, beat = loud ? Math.floor(T / 0.13) : 0;
   if (beat && beat !== row.rung) {
-    noise(0.24, (0.08 + loud * 0.22) * (world.alpine ? 0.3 : 1), 130 + loud * 130);                       // the ground, under the hooves
+    noise(0.24, (0.04 + loud * 0.13) * (world.alpine ? 0.3 : t.here ? 0.85 : 0.45), 130 + loud * 130);                       // the ground, under the hooves
   }
   if (world.alpine) {
     if (loud && beat % 4 === 0 && beat !== row.rung && audible()) [1, 2.76, 5.4].forEach((k, j) => tone(_audio.currentTime + fx(0.05), [392, 440, 523, 587][Math.floor(fx(4))] * k, 0.5 - j * 0.12, 'sine', 0.028 * loud / (j + 1)));   // cowbells, a whole valley of them
     if (t.near > 0 && !row.mooed) { play('moo', 0.2, 1.12); if (audible()) [0, 7, 12].forEach((k, j) => { tone(_audio.currentTime + j * 0.34, world.root / 2 * 2 ** (k / 12), j === 2 ? 1.3 : 0.4, 'sawtooth', 0.025); tone(_audio.currentTime + j * 0.34, world.root / 2 * 2 ** (k / 12), j === 2 ? 1.4 : 0.42, 'triangle', 0.08); }); if (phase !== 'clear') say('KLING KLONG!', -row.dir * 4.5, 1.4, -row.i); }
-  } else if (t.near > 0 && !row.mooed) { play('bull', 0.5, fx(1, 0.88)); play('moo', 0.32, fx(1.15, 1), 1.3); if (phase !== 'clear') say('MOOOOO!', -row.dir * 4.5, 1.4, -row.i); }
-  if (t.here && !row.charged) { play('moo', world.alpine ? 0.18 : 0.4, fx(0.95, 0.82), 0.5); if (!world.alpine) play('bull', 0.4, fx(1.2, 1.08), 1.2); }
+  } else if (t.near > 0 && !row.mooed) { play('bull', 0.16, fx(1, 0.88)); play('moo', 0.12, fx(1.15, 1), 1.3); if (phase !== 'clear') say('MOOOOO!', -row.dir * 4.5, 1.4, -row.i); }
+  if (t.here && !row.charged) { play('moo', world.alpine ? 0.18 : 0.22, fx(0.95, 0.82), 0.5); if (!world.alpine) play('bull', 0.22, fx(1.2, 1.08), 1.2); }
   if (loud && Math.abs(row.i - me.row) < 4) shake = Math.max(shake, loud * (world.alpine ? 0.03 : 0.07));
-  herdNoise = Math.max(herdNoise, (t.here ? clamp(1.5 - Math.abs(t.x) / 30, 0, 1) : t.near * 0.5) * (world.alpine ? 0.3 : 1));   // these cows are only strolling home
+  herdNoise = Math.max(herdNoise, (t.here ? clamp(1.5 - Math.abs(t.x) / 30, 0, 1) * 0.65 : t.near * 0.22) * (world.alpine ? 0.3 : 1));   // these cows are only strolling home
   row.rung = beat; row.mooed = t.near > 0; row.charged = t.here;
 }
 // One endless loop of hooves, turned up and down as the herd or mammoth comes and goes.
@@ -5219,7 +5369,7 @@ function draw(dt) {
       if (!still && t.near && fx() < dt * 26 * t.near) bits.add(-row.dir * (EDGE + 2) + row.dir * fx(3), fx(0.55, 0.15), -row.i + fx(0.3, -0.3), row.dir * fx(8, 3), fx(2.6, 0.5), fx(1, -1), fx() < 0.5 ? orange : yel, fx(0.4, 0.2), fx(0.7, 0.35));
     }
     if (row.type === 'ptero') {
-      const t = trainState(row), vis = t.here && Math.abs(t.x) < viewHalfX + 7;
+      const t = pteroState(row), vis = t.here && Math.abs(t.x) < viewHalfX + 7;
       row.pteroGroup.visible = vis;
       if (vis) {
         row.pteroGroup.position.x = t.x;
@@ -5233,7 +5383,7 @@ function draw(dt) {
           pt.wings.forEach((wing, j) => { wing.rotation.x = (j ? -1 : 1) * (0.08 + Math.sin(s) * 0.68); });
         });
       }
-      sweepShadows(row, 0.8, 1.35, k => k === 1 ? 1.1 : 0.9);
+      sweepShadows(row, 0.8, 1.35, k => k === 1 ? 1.1 : 0.9, null, t.since);
       row.signs.forEach(sign => { sign.rotation.z = t.near || t.here ? Math.sin(clock * 44) * 0.12 * (t.here ? 1 : t.near) : 0; });
       if (!still && t.here && fx() < dt * 26) puffs.add(t.x - row.dir * fx(5, -4), fx(0.4, 0.1), -row.i + fx(0.45, -0.45), -row.dir * fx(3, 0.5), fx(1.6, 0.4), fx(1.2, -1.2), trailDust, fx(0.75, 0.4), fx(0.75, 0.4));
       if (!still && t.here && fx() < dt * 24) bits.add(t.x - row.dir * fx(5, -4), fx(0.5, 0.1), -row.i + fx(0.4, -0.4), -row.dir * fx(4, 1), fx(3.6, 1.2), fx(1.8, -1.8), fx() < 0.55 ? grn : leaf, fx(0.7, 0.35), fx(0.95, 0.5));
