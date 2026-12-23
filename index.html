@@ -952,7 +952,7 @@ function farmland() {
 
 // ---- The city: brick by brick -------------------------------------------------------------------
 const hex = code => new THREE.Color(code);
-const GLYPHS = { A: '757555', B: '656566', C: '744447', D: '655556', E: '746447', G: '745557', H: '557555', I: '722227', K: '556655', L: '444447', N: '655555', O: '755557', P: '757444', R: '656655', S: '747117', T: '722222', U: '555557', X: '552255', Z: '712447', 9: '757117' };
+const GLYPHS = { A: '757555', B: '656566', C: '744447', D: '655556', E: '746447', G: '745557', H: '557555', I: '722227', K: '556655', L: '444447', M: '577555', N: '655555', O: '755557', P: '757444', R: '656655', S: '747117', T: '722222', U: '555557', X: '552255', Z: '712447', 1: '262227', 9: '757117' };
 // Signwriting: chunky letters, three dots wide and six high, each row of dots written as one digit.
 const letters = (text, dot, color, ...at) => [...text].flatMap((ch, n) => [...GLYPHS[ch]].flatMap((bitsOf, row) => [4, 2, 1].flatMap((bit, col) => bitsOf & bit ? [again(F(dot * 1.02, dot * 1.02, dot * 0.7, color, (n * 4 + col - text.length * 2 + 1) * dot, (2.5 - row) * dot, 0), ...at)] : [])));
 const lit = n => hex(n % 5 === 0 ? '#ffe3a3' : n % 3 ? '#86b9d6' : '#6699bd');
@@ -1553,6 +1553,277 @@ function almShow(dt, still) {
   if (!still && fx() < dt * 9) feathers.add(fx(6, -6), fx(4.5, 3), -finishRow - fx(3, -1), fx(0.6, -0.6), -0.3, fx(0.4, -0.4), [GERANIUM, white, PETAL, SKYBLUE][Math.floor(fx(4))], fx(2.4, 1.5), fx(0.5, 0.3));
 }
 
+// ---- The Moooon: Tranquility Dairy Base ---------------------------------------------------------
+const LUNAR = hex('#c5bdd6'), DUST = hex('#9a90b3'), BASALT = hex('#524c6b'), CRATER = hex('#776e92'), FOIL = hex('#f2bc38'), SUIT = hex('#f3f6fc'), NASA = hex('#e04638'), PLASMA = hex('#4de3f7'), NEON = hex('#e466e8'), ALIEN = hex('#6ce25c'), CHEESE = hex('#ffd954'), CHEESEDARK = hex('#d9a32e'), SOLAR = hex('#2553a8'), EARTH = hex('#3280d6'), LAND = hex('#55b864');
+const moonMound = (rx, ry, rz, x, y, z, turn = 0) => sculpt(new THREE.SphereGeometry(1, 8, 4), v => { const k = 1 + 0.08 * Math.sin(v.x * 5 + x * 7) + 0.07 * Math.sin(v.z * 6 + z * 9); v.set(v.x * rx * k, v.y * ry, v.z * rz * k); }, v => mix(CRATER, LUNAR, clamp(v.y * 0.9 + 0.65, 0, 1)), x, y, z, 0, turn);
+const moonRing = (r, x, y, z) => [place(new THREE.TorusGeometry(r, r * 0.17, 4, 12).scale(1, 1, 0.45), mix(LUNAR, WHITE, 0.2), x, y + r * 0.06, z, Math.PI / 2), D(r * 0.86, r * 0.86, CRATER, x, y + 0.012, z, 0, 8)];
+const solarPanel = (w, d, x, y, z, tilt = 0.35, turn = 0) => {
+  const parts = [F(w, 0.03, d, SUIT, 0, 0, 0), P(w - 0.04, d - 0.04, SOLAR, 0, 0.018, 0),
+    [-0.25, 0, 0.25].map(q => P(w - 0.04, 0.015, mix(SUIT, PLASMA, 0.3), 0, 0.022, q * d)),
+    [-0.25, 0, 0.25].map(q => P(0.015, d - 0.04, mix(SUIT, PLASMA, 0.3), q * w, 0.022, 0))];
+  return moved(parts, x, y, z, tilt, turn, 0);
+};
+const astroChick = (x, y, z) => moved([O(0.11, 0.12, 0.11, SUIT, 0, 0, 0), O(0.115, 0.115, 0.115, glass, 0, 0.18, 0), O(0.085, 0.07, 0.08, FOIL, 0.03, 0.18, 0), place(new THREE.TorusGeometry(0.1, 0.018, 4, 10), NASA, 0, 0.095, 0, Math.PI / 2), F(0.09, 0.14, 0.1, SUIT, -0.09, 0.03, 0)], x, y, z);
+
+// ---- Lunar traffic
+function saucer(style) {
+  const rim = style ? hex('#f5b2d2') : mix(steel, SUIT, 0.55), trim = style ? hex('#53d6c4') : NASA, beam = style ? NEON : PLASMA;
+  return [
+    sculpt(new THREE.CylinderGeometry(0.42, 0.88, 0.16, 14, 1), v => { v.z *= 0.82; }, v => mix(rim, WHITE, clamp(v.y * 2 + 0.3, 0, 0.5)), 0, 0.72, 0),
+    sculpt(new THREE.CylinderGeometry(0.88, 0.36, 0.16, 14, 1), v => { v.z *= 0.82; }, v => mix(rim, BASALT, 0.28), 0, 0.56, 0),
+    place(new THREE.TorusGeometry(0.84, 0.035, 4, 14).scale(1, 0.82, 1), trim, 0, 0.64, 0, Math.PI / 2),
+    // glowing underside tractor emitter
+    D(0.32, 0.28, beam, 0, 0.47, 0, 0, 8), place(new THREE.TorusGeometry(0.32, 0.025, 4, 12), beam, 0, 0.48, 0, Math.PI / 2),
+    // rim running lights
+    Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return S(0.055, 0.045, 0.055, i % 2 ? FOIL : beam, Math.cos(a) * 0.78, 0.68, Math.sin(a) * 0.64); }),
+    // open-cockpit bubble windscreen + pilot: wide-eyed alien OR an abducted mini-cow peeking out!
+    place(new THREE.TorusGeometry(0.36, 0.035, 4, 12), mix(glass, PLASMA, 0.4), 0, 0.82, 0, Math.PI / 2),
+    D(0.34, 0.34, BASALT, 0, 0.81, 0, 0, 10),
+    sculpt(new THREE.SphereGeometry(1, 10, 5, Math.PI * 0.55, Math.PI * 0.9, 0, Math.PI * 0.55), v => v.set(v.x * 0.38, v.y * 0.36, v.z * 0.35), v => mix(glass, PLASMA, 0.3), 0, 0.82, 0),
+    style === 0 ? [O(0.15, 0.17, 0.14, ALIEN, 0.02, 1.0, 0), [1, -1].map(k => [rod([0.02, 1.13, k * 0.06], [0.04, 1.3, k * 0.14], 0.015, ALIEN), S(0.04, 0.04, 0.04, FOIL, 0.04, 1.32, k * 0.14), O(0.048, 0.06, 0.032, WHITE, 0.13, 1.04, k * 0.06), O(0.024, 0.035, 0.02, ink, 0.165, 1.04, k * 0.06)]), TO(0.12, 0.028, NASA, 0.02, 0.86, 0, Math.PI / 2)]
+      : [O(0.16, 0.15, 0.15, SUIT, 0.02, 0.99, 0), O(0.09, 0.075, 0.065, ink, 0.05, 1.04, 0.095), O(0.09, 0.065, 0.1, hex('#ffb3c0'), 0.16, 0.96, 0), [1, -1].map(k => [O(0.032, 0.044, 0.022, WHITE, 0.13, 1.05, k * 0.07), O(0.018, 0.026, 0.015, ink, 0.158, 1.05, k * 0.072), CO(0.025, 0.09, FOIL, 0.02, 1.17, k * 0.09, k * 0.35)])],
+  ];
+}
+function lunarRover() {
+  const dark = mix(BASALT, ink, 0.45), chrome = mix(steel, WHITE, 0.45);
+  return [
+    F(1.56, 0.1, 0.56, FOIL, 0, 0.34, 0), F(1.48, 0.06, 0.62, dark, 0, 0.28, 0),
+    F(0.48, 0.28, 0.56, FOIL, 0.56, 0.48, 0), F(0.42, 0.24, 0.46, SUIT, -0.5, 0.5, 0),
+    // mudguards over the spinning mesh wheels
+    [1, -1].flatMap(k => [0.58, -0.58].map(x => arch(x, 0.25, k * 0.38, 0.28, 0.16, SUIT))),
+    // roll bars, steering, and an astronaut chick at the wheel
+    [1, -1].map(k => [rod([-0.18, 0.4, k * 0.26], [-0.12, 0.9, k * 0.22], 0.02, chrome), rod([0.34, 0.56, k * 0.24], [-0.12, 0.9, k * 0.22], 0.018, chrome), O(0.035, 0.055, 0.055, PLASMA, 0.81, 0.5, k * 0.18), O(0.02, 0.04, 0.04, NASA, -0.77, 0.42, k * 0.22)]),
+    rod([-0.12, 0.9, 0.22], [-0.12, 0.9, -0.22], 0.02, chrome), F(0.18, 0.06, 0.38, dark, 0.05, 0.46, 0), F(0.06, 0.3, 0.38, dark, -0.1, 0.62, 0, 0, 0, 0.15),
+    astroChick(0.04, 0.62, 0),
+    // folding parabolic high-gain dish & stereo camera mast
+    rod([0.52, 0.6, -0.2], [0.58, 1.15, -0.22], 0.018, chrome), sculpt(new THREE.CylinderGeometry(0.24, 0.04, 0.09, 10, 1), v => v, SUIT, 0.62, 1.2, -0.22, 0.3, 0, -0.5), rod([0.62, 1.2, -0.22], [0.76, 1.28, -0.22], 0.012, NASA),
+    rod([0.56, 0.6, 0.18], [0.62, 0.95, 0.18], 0.016, chrome), F(0.08, 0.1, 0.16, dark, 0.64, 0.98, 0.18), [0.14, 0.22].map(z => O(0.022, 0.028, 0.028, PLASMA, 0.685, 0.98, z)),
+    // rear sample basket packed with moon crystals & cheese!
+    F(0.46, 0.05, 0.56, dark, -0.5, 0.64, 0), CO(0.06, 0.26, NEON, -0.56, 0.78, 0.12, 0.2, 0, 0.25), CO(0.05, 0.22, PLASMA, -0.42, 0.76, -0.1, -0.2, 0, -0.2), F(0.16, 0.14, 0.18, CHEESE, -0.52, 0.72, -0.06, 0, 0.3),
+  ];
+}
+function milkTanker() {
+  const chrome = mix(steel, WHITE, 0.45), dark = mix(BASALT, ink, 0.4);
+  return [
+    F(2.35, 0.14, 0.62, dark, -0.05, 0.28, 0),
+    // atomic-age rounded cab
+    pill(0.74, 0.66, 0.78, SUIT, 0.86, 0.68, 0), pill(0.54, 0.26, 0.8, glass, 0.96, 0.78, 0), pill(0.76, 0.24, 0.62, glass, 0.96, 0.78, 0),
+    F(0.68, 0.06, 0.8, NASA, 0.86, 0.56, 0),
+    // pressurized horizontal milk tank with retro stripes & "MOO" stencil
+    CR(0.38, 0.38, 1.46, SUIT, -0.32, 0.78, 0, 0, 0, Math.PI / 2), O(0.18, 0.36, 0.36, SUIT, -1.04, 0.78, 0), O(0.16, 0.36, 0.36, SUIT, 0.4, 0.78, 0),
+    [-0.86, 0.22].map(x => CR(0.39, 0.39, 0.08, NASA, x, 0.78, 0, 0, 0, Math.PI / 2)),
+    CR(0.14, 0.14, 0.1, FOIL, -0.32, 1.18, 0),
+    [1, -1].map(k => [letters('MOO', 0.036, NASA, -0.32, 0.78, k * 0.395, 0, k > 0 ? 0 : Math.PI), arch(0.84, 0.26, k * 0.37, 0.29, 0.16, NASA), arch(-0.78, 0.26, k * 0.37, 0.29, 0.16, NASA),
+      // sweeping 1950s atomic tailfins + thrusters
+      sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = 0.5 - v.x; v.set(-0.98 - t * 0.38, 0.86 + t * 0.34 + v.y * (0.28 - t * 0.18), k * 0.32 + v.z * 0.04); }, NASA),
+      O(0.035, 0.075, 0.075, FOIL, 1.24, 0.54, k * 0.25), CY(0.07, 0.1, 0.16, dark, -1.24, 0.52, k * 0.17, 0, 0, Math.PI / 2), CO(0.065, 0.18, orange, -1.36, 0.52, k * 0.17, 0, 0, Math.PI / 2)]),
+    F(0.08, 0.1, 0.78, chrome, 1.24, 0.36, 0),
+  ];
+}
+
+// ---- Lunar rides & pads
+function meteorRaft(len, style) {
+  const rock = hex(['#7b7196', '#696486', '#8a7a9e'][style]), dark = mix(rock, ink, 0.38), glow = style === 1 ? PLASMA : hex('#ff8c38');
+  return [
+    sculpt(new THREE.BoxGeometry(1, 1, 1, Math.round(len * 3), 1, 3), v => {
+      const u = Math.abs(v.x * 2), edge = (0.42 + 0.04 * Math.sin(v.x * len * 3.5 + style) + 0.025 * Math.sin(v.x * len * 8)) * (1 - u ** 6 * 0.45);
+      v.set(v.x * len, lerp(-0.36, 0.01, v.y + 0.5) + (v.y < 0 ? Math.sin(v.x * 11 + v.z * 7) * 0.05 : 0), v.z * 2 * edge);
+    }, v => v.x < -0.34 ? mix(rock, glow, clamp((-v.x - 0.34) * 5, 0, 0.85)) : v.y > 0.2 ? mix(rock, LUNAR, 0.32) : dark),
+    // flat impact craters along the walking surface
+    [-0.28, 0.06, 0.32].map((q, i) => [D(0.11 + (i % 2) * 0.04, 0.1 + (i % 2) * 0.03, mix(LUNAR, WHITE, 0.15), q * len, 0.015, (i % 2 ? 0.16 : -0.14), 0, 6), D(0.08 + (i % 2) * 0.03, 0.07 + (i % 2) * 0.02, dark, q * len, 0.02, (i % 2 ? 0.16 : -0.14), 0, 6)]),
+    style === 0 ? [CO(0.055, 0.22, NEON, -len * 0.36, 0.1, 0.28, 0.25, 0, 0.2), CO(0.045, 0.17, PLASMA, len * 0.3, 0.08, -0.27, -0.25, 0, -0.2)]
+      : style === 1 ? [CY(0.012, 0.012, 0.32, SUIT, len * 0.34, 0.16, 0.27), F(0.18, 0.11, 0.015, NASA, len * 0.34 + 0.09, 0.27, 0.27)]
+        : [F(0.22, 0.12, 0.16, CHEESE, -len * 0.3, 0.06, -0.25, 0, 0.4), D(0.03, 0.03, CHEESEDARK, -len * 0.3, 0.125, -0.25, 0, 5)],
+  ];
+}
+function satPad() {
+  return [
+    F(0.88, 0.08, 0.82, SUIT, 0, -0.05, 0),
+    // two blue solar wings flanking a gold-foil core
+    [-0.25, 0.25].map(x => [P(0.32, 0.74, SOLAR, x, -0.004, 0), [-0.22, 0, 0.22].map(z => P(0.32, 0.016, mix(SUIT, PLASMA, 0.35), x, 0.002, z)), P(0.016, 0.74, mix(SUIT, PLASMA, 0.35), x, 0.002, 0)]),
+    F(0.18, 0.1, 0.84, FOIL, 0, -0.04, 0),
+    CR(0.16, 0.12, 0.22, FOIL, 0, -0.18, 0),
+    // mini dish & corner beacons
+    sculpt(new THREE.CylinderGeometry(0.11, 0.02, 0.05, 8, 1), v => v, SUIT, 0.34, 0.05, -0.32, 0.35, 0, -0.35),
+    S(0.032, 0.032, 0.032, NASA, -0.38, 0.02, 0.34), S(0.032, 0.032, 0.032, PLASMA, 0.38, 0.02, 0.34),
+  ];
+}
+
+// ---- Lunar landmarks, buildings & horizon
+function saturnRocket() {
+  const dark = mix(BASALT, ink, 0.45), red0 = NASA;
+  return [
+    // launch pad & blast trench
+    F(2.5, 0.16, 2.3, BASALT, 0, 0.08, 0), F(1.5, 0.18, 1.5, dark, 0, 0.09, 0),
+    [-1.08, 1.08].map(x => Array.from({ length: 6 }, (_, i) => P(0.24, 0.32, i % 2 ? FOIL : ink, x, 0.168, (i - 2.5) * 0.36))),
+    // launch gantry tower beside the rocket
+    [[-1.05, 0.35], [-1.05, -0.35], [-0.55, 0.35], [-0.55, -0.35]].map(([x, z]) => rod([x, 0.16, z], [x, 4.1, z], 0.03, red0)),
+    [0.9, 1.8, 2.7, 3.6].map(y => [rod([-1.05, y, 0.35], [-0.55, y, 0.35], 0.02, red0), rod([-1.05, y, -0.35], [-0.55, y, -0.35], 0.02, red0), rod([-1.05, y, 0.35], [-1.05, y, -0.35], 0.02, red0), rod([-0.55, y, 0.35], [-0.55, y, -0.35], 0.02, red0), rod([-1.05, y - 0.85, 0.35], [-0.55, y, 0.35], 0.016, red0)]),
+    F(0.68, 0.08, 0.22, SUIT, -0.35, 2.85, 0), S(0.06, 0.06, 0.06, FOIL, -0.8, 4.22, 0),
+    // Saturn-Cluck V hull with curved ogive profile
+    sculpt(new THREE.CylinderGeometry(1, 1, 1, 14, 8), v => { const t = v.y + 0.5, q = t < 0.72 ? lerp(0.58, 0.52, t / 0.72) : 0.52 * Math.cos(((t - 0.72) / 0.28) * Math.PI / 2) ** 0.75; v.set(0.2 + v.x * q, 0.62 + t * 3.85, v.z * q); }, v => { const t = v.y + 0.5, a = Math.atan2(v.z, v.x); return t > 0.72 ? red0 : t < 0.16 ? (Math.sin(a * 4) > 0 ? ink : SUIT) : t > 0.36 && t < 0.44 ? red0 : SUIT; }),
+    CY(0.018, 0.035, 0.65, FOIL, 0.2, 4.72, 0), S(0.055, 0.055, 0.055, red0, 0.2, 5.06, 0),
+    // riveted porthole with tiny astronaut chick inside
+    place(new THREE.TorusGeometry(0.22, 0.04, 5, 12), FOIL, 0.2, 2.75, 0.53), CR(0.2, 0.2, 0.06, mix(SOLAR, PLASMA, 0.45), 0.2, 2.75, 0.52, Math.PI / 2),
+    O(0.09, 0.09, 0.04, CHEESE, 0.2, 2.73, 0.55), CO(0.025, 0.06, orange, 0.2, 2.72, 0.6, Math.PI / 2),
+    letters('MOO', 0.045, ink, 0.2, 1.82, 0.57),
+    // 3 sweeping atomic fins + thruster bells
+    [0, 1, 2].map(i => { const a = i * Math.PI * 2 / 3 + 0.5; return again(sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.x + 0.5; v.set(0.52 + t * 0.56, 0.45 + (1 - t) * 0.72 + v.y * (0.6 - t * 0.28), v.z * 0.08); }, red0), 0.2, 0, 0, 0, a); }),
+    [0, 1, 2].map(i => { const a = i * Math.PI * 2 / 3; return CR(0.14, 0.22, 0.32, dark, 0.2 + Math.cos(a) * 0.24, 0.46, Math.sin(a) * 0.24); }),
+  ];
+}
+function moonBase() {
+  const glassDome = hex('#76d0ee'), rib = SUIT, rim = mix(LUNAR, WHITE, 0.25);
+  return [
+    // circular base ring + geodesic glowing bio-dome
+    CR(1.56, 1.68, 0.24, rim, 0, 0.12, 0), CR(1.44, 1.44, 0.05, LAND, 0, 0.25, 0),
+    sculpt(new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), v => v.multiplyScalar(1.42), v => mix(glassDome, PLASMA, clamp(v.y * 0.5, 0, 0.4)), 0, 0.24, 0),
+    [0, 1, 2, 3].map(i => place(new THREE.TorusGeometry(1.43, 0.032, 4, 14, Math.PI), rib, 0, 0.24, 0, 0, i * Math.PI / 4)),
+    place(new THREE.TorusGeometry(1.42, 0.04, 4, 16), NASA, 0, 0.26, 0, Math.PI / 2),
+    // warm glowing airlock tunnel out front
+    F(0.84, 0.72, 0.9, SUIT, 0, 0.48, 1.48), F(0.9, 0.12, 0.96, FOIL, 0, 0.86, 1.48),
+    QZ(0.46, 0.52, GLOW, 0, 0.44, 1.94), QZ(0.03, 0.52, SUIT, 0, 0.44, 1.95), place(new THREE.TorusGeometry(0.28, 0.035, 4, 12, Math.PI), NASA, 0, 0.68, 1.93),
+    // flanking solar farm wings
+    [1, -1].map(k => [rod([k * 1.48, 0.4, 0], [k * 2.1, 0.4, 0], 0.04, FOIL), solarPanel(0.95, 0.65, k * 2.15, 0.58, 0.1, 0.45, 0), CY(0.04, 0.05, 0.52, steel, k * 2.15, 0.26, 0.1)]),
+    // observatory comms spire on top
+    CR(0.24, 0.3, 0.4, SUIT, 0, 1.72, 0), CY(0.03, 0.05, 0.85, FOIL, 0, 2.25, 0), S(0.08, 0.08, 0.08, PLASMA, 0, 2.7, 0),
+    // proud glowing corn patch beside the airlock
+    [-0.95, 0.95].map(x => [CR(0.22, 0.24, 0.14, SUIT, x, 0.07, 1.55), O(0.08, 0.16, 0.08, CHEESE, x, 0.3, 1.55), CO(0.06, 0.18, LAND, x, 0.22, 1.55)]),
+  ];
+}
+const habDome = tone => () => {
+  const accent = [NASA, PLASMA, FOIL][tone], r = 1.05;
+  return [
+    CR(r + 0.1, r + 0.16, 0.16, mix(LUNAR, WHITE, 0.2), 0, 0.08, 0),
+    sculpt(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), v => v.multiplyScalar(r), v => mix(SUIT, LUNAR, clamp(-v.y + 0.35, 0, 0.45)), 0, 0.14, 0),
+    place(new THREE.TorusGeometry(r, 0.035, 4, 14), accent, 0, 0.18, 0, Math.PI / 2),
+    // glowing portholes + mini airlock + antenna
+    [-0.5, 0, 0.5].map(a => [place(new THREE.TorusGeometry(0.14, 0.025, 4, 10), accent, Math.sin(a) * r * 0.88, 0.58, Math.cos(a) * r * 0.88, 0, a), CR(0.12, 0.12, 0.04, GLOW, Math.sin(a) * r * 0.87, 0.58, Math.cos(a) * r * 0.87, Math.PI / 2, 0, -a)]),
+    F(0.46, 0.44, 0.44, SUIT, 0.65, 0.28, 0.72, 0, 0.5), QZ(0.24, 0.3, GLOW, 0.76, 0.28, 0.92),
+    CY(0.018, 0.025, 0.62, steel, -0.15, 1.38, -0.1), S(0.045, 0.045, 0.045, accent, -0.15, 1.71, -0.1),
+    solarPanel(0.55, 0.42, -1.15, 0.38, 0.3, 0.45, 0.25), CY(0.025, 0.03, 0.36, steel, -1.15, 0.18, 0.3),
+  ];
+};
+const moonPeak = n => () => { const h = [4.6, 6.2, 4.0][n], r = [3.2, 3.8, 3.0][n]; return [sculpt(new THREE.ConeGeometry(1, 1, 14, 6, true), v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x), q = t * r * (1 + 0.2 * Math.sin(a * 4 + n * 2) + 0.11 * Math.sin(a * 8 + t * 6)); v.set(Math.cos(a) * q, (1 - t) * h, Math.sin(a) * q * 0.58); }, v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x); return mix(mix(LUNAR, WHITE, 0.25), BASALT, clamp(t * 1.15 + Math.sin(a * 6 + t * 5) * 0.16, 0, 0.9)); })]; };
+const earthRise = () => [
+  // Giant glowing blue-green Earth with swirling clouds rising between the lunar peaks
+  sculpt(new THREE.SphereGeometry(1, 16, 12), v => v.multiplyScalar(1.95), v => {
+    const c1 = Math.sin(v.x * 3.1 + v.z * 2.2) + Math.cos(v.y * 2.8 - v.x * 1.9);
+    const cloud = Math.sin(v.y * 7 + Math.sin(v.x * 4) * 1.6);
+    const pole = Math.abs(v.y) > 0.78;
+    const base = pole ? WHITE : c1 > 0.42 ? LAND : EARTH;
+    return mix(base, WHITE, clamp(cloud * 0.55 - 0.15, 0, 0.85));
+  }, 0, 2.35, 0),
+];
+const MOONSPRITE = () => [O(0.11, 0.13, 0.1, ALIEN, 0, 0.14, 0), O(0.115, 0.1, 0.1, ALIEN, 0, 0.29, 0), O(0.055, 0.06, 0.03, WHITE, 0, 0.31, 0.088), O(0.028, 0.035, 0.02, ink, 0, 0.31, 0.112), [1, -1].map(k => [rod([k * 0.04, 0.37, 0], [k * 0.09, 0.49, 0], 0.012, ALIEN), S(0.025, 0.025, 0.025, FOIL, k * 0.09, 0.5, 0), O(0.05, 0.025, 0.05, SUIT, k * 0.06, 0.02, 0.02)])];
+
+const MOON = {
+  moonrock: () => [sculpt(new THREE.DodecahedronGeometry(1, 1), v => v.set(v.x * 0.4 * (1 + 0.12 * Math.sin(v.z * 5)), 0.24 + v.y * 0.31, v.z * 0.36), v => mix(BASALT, LUNAR, clamp(v.y * 0.65 + 0.55, 0, 1)), 0, 0, 0, 0, 0.4), R(0.19, CRATER, 0.3, 0.12, 0.18), moonRing(0.24, -0.22, 0, 0.26), CO(0.04, 0.18, PLASMA, 0.12, 0.54, -0.05, 0.1, 0, -0.2)],
+  alien: () => [O(0.19, 0.26, 0.18, ALIEN, 0, 0.3, 0), CR(0.195, 0.2, 0.05, NEON, 0, 0.28, 0), F(0.07, 0.06, 0.03, FOIL, 0, 0.28, 0.19), O(0.23, 0.21, 0.2, mix(ALIEN, WHITE, 0.12), 0, 0.68, 0),
+    // big expressive eyes + smile
+    [1, -1].map(k => [O(0.065, 0.08, 0.035, WHITE, k * 0.085, 0.72, 0.175), O(0.034, 0.048, 0.024, ink, k * 0.082, 0.72, 0.204), O(0.012, 0.014, 0.01, WHITE, k * 0.074, 0.74, 0.224),
+      rod([k * 0.09, 0.85, 0], [k * 0.18, 1.07, 0], 0.016, ALIEN), S(0.045, 0.045, 0.045, FOIL, k * 0.18, 1.09, 0),
+      O(0.085, 0.05, 0.12, SUIT, k * 0.1, 0.045, 0.03), rod([k * 0.18, 0.42, 0], [k * 0.34, 0.56 - k * 0.1, 0.08], 0.032, ALIEN)]),
+    O(0.075, 0.022, 0.02, BASALT, 0, 0.6, 0.19),
+    // retro tourist camera slung on his chest
+    F(0.16, 0.11, 0.08, BASALT, 0, 0.39, 0.21), CR(0.042, 0.042, 0.06, SUIT, 0, 0.39, 0.26, Math.PI / 2), CR(0.026, 0.026, 0.07, PLASMA, 0, 0.39, 0.26, Math.PI / 2)],
+  flag: () => [moonMound(0.36, 0.1, 0.32, -0.14, 0.02, 0), CY(0.022, 0.025, 1.38, SUIT, -0.22, 0.69, 0), rod([-0.22, 1.32, 0], [0.42, 1.32, 0], 0.014, SUIT), S(0.045, 0.045, 0.045, FOIL, -0.22, 1.4, 0),
+    sculpt(new THREE.BoxGeometry(1, 1, 1, 5, 1, 1), v => { const t = v.x + 0.5; v.set(-0.2 + t * 0.62, 1.12 + v.y * 0.38, v.z * 0.022 + Math.sin(t * 7) * 0.045); }, v => Math.abs(v.y) > 0.28 ? NASA : SUIT),
+    O(0.075, 0.095, 0.045, FOIL, 0.11, 1.12, 0.03), [-0.04, 0.16].map((x, i) => P(0.12, 0.065, CRATER, x, 0.018, 0.26 + i * 0.06, 0.2))],
+  crystal: () => [moonMound(0.36, 0.08, 0.34, 0, 0.02, 0), [[0, 0, 0.13, 0.92, 0, 0, NEON], [0.22, 0.06, 0.095, 0.62, 0.1, -0.38, PLASMA], [-0.21, 0.08, 0.1, 0.68, 0.12, 0.4, mix(NEON, WHITE, 0.3)], [0.06, 0.2, 0.08, 0.48, 0.42, -0.1, PLASMA], [-0.08, -0.18, 0.085, 0.54, -0.38, 0.12, NEON]].map(([x, z, r, h, rx, rz, col]) => sculpt(new THREE.CylinderGeometry(1, 0.82, 1, 6, 3), v => { const t = v.y + 0.5, k = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1; v.set(v.x * r * k, t * h, v.z * r * k); }, v => mix(col, WHITE, clamp(v.y * 0.8 + 0.25, 0, 0.7)), x, -0.02, z, rx, 0, rz))],
+  dish: () => [CR(0.28, 0.34, 0.12, BASALT, 0, 0.06, 0), [0, 1, 2].map(i => { const a = i * Math.PI * 2 / 3; return rod([Math.cos(a) * 0.22, 0.1, Math.sin(a) * 0.22], [0, 0.68, 0], 0.026, FOIL); }),
+    sculpt(new THREE.CylinderGeometry(0.42, 0.07, 0.14, 12, 2), v => v, v => mix(SUIT, LUNAR, clamp(-v.y * 2, 0, 0.4)), 0, 0.84, 0.02, 0.65, 0, 0),
+    rod([0, 0.84, 0.02], [0, 1.06, 0.24], 0.018, NASA), S(0.05, 0.05, 0.05, PLASMA, 0, 1.08, 0.26), F(0.2, 0.16, 0.14, SUIT, 0.26, 0.2, 0.16), QZ(0.12, 0.08, PLASMA, 0.26, 0.22, 0.235)],
+  mooncheese: () => [
+    sculpt(new THREE.CylinderGeometry(0.4, 0.44, 0.48, 12, 1, false, 0.3, Math.PI * 1.55), v => v, v => v.y > 0.15 ? CHEESE : mix(CHEESE, CHEESEDARK, 0.25), 0, 0.24, 0),
+    [[-0.12, 0.485, 0.14, 0.065], [0.16, 0.485, -0.08, 0.05], [-0.16, 0.485, -0.14, 0.045], [0.06, 0.485, 0.18, 0.04]].map(([x, y, z, r]) => D(r, r, CHEESEDARK, x, y, z, 0, 6)),
+    // tiny flag toothpick & an astronaut mouse nibbling the corner
+    CY(0.012, 0.012, 0.34, SUIT, -0.06, 0.64, -0.04), F(0.2, 0.12, 0.018, NASA, 0.04, 0.74, -0.04),
+    moved([O(0.11, 0.09, 0.08, SUIT, 0, 0.09, 0), O(0.095, 0.095, 0.095, glass, 0.12, 0.14, 0), O(0.065, 0.055, 0.055, hex('#a9a6ae'), 0.12, 0.14, 0), [1, -1].map(k => O(0.02, 0.045, 0.045, hex('#ffb3c0'), 0.09, 0.22, k * 0.05))], 0.24, 0.02, 0.24, 0, -0.8),
+  ],
+  lander: () => [
+    CY(0.28, 0.32, 0.28, FOIL, 0, 0.36, 0), CR(0.12, 0.18, 0.12, BASALT, 0, 0.18, 0),
+    [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2 + 0.78; return [rod([Math.cos(a) * 0.24, 0.3, Math.sin(a) * 0.24], [Math.cos(a) * 0.44, 0.03, Math.sin(a) * 0.44], 0.022, FOIL), CR(0.085, 0.09, 0.025, FOIL, Math.cos(a) * 0.44, 0.015, Math.sin(a) * 0.44)]; }),
+    F(0.38, 0.28, 0.34, SUIT, 0, 0.64, 0), [-0.09, 0.09].map(x => QZ(0.1, 0.1, ink, x, 0.66, 0.178)), F(0.16, 0.16, 0.04, NASA, 0, 0.56, 0.175),
+    rod([0.14, 0.78, -0.08], [0.22, 1.12, -0.08], 0.014, SUIT), S(0.038, 0.038, 0.038, PLASMA, 0.22, 1.14, -0.08),
+  ],
+  astrodome: () => [
+    CR(0.38, 0.42, 0.16, SUIT, 0, 0.08, 0), CR(0.33, 0.33, 0.03, LAND, 0, 0.165, 0),
+    place(new THREE.TorusGeometry(0.34, 0.022, 4, 12), PLASMA, 0, 0.18, 0, Math.PI / 2),
+    [0, 1].map(i => place(new THREE.TorusGeometry(0.345, 0.022, 4, 12, Math.PI), SUIT, 0, 0.16, 0, 0, i * Math.PI / 2)),
+    O(0.1, 0.21, 0.1, CHEESE, 0, 0.38, 0), [0, 1, 2].map(i => CO(0.065, 0.18, ALIEN, Math.cos(i * 2.1) * 0.09, 0.28, Math.sin(i * 2.1) * 0.09, 0.25, i * 2.1)),
+    solarPanel(0.28, 0.22, 0.44, 0.2, 0.18, 0.4, -0.3), CY(0.018, 0.02, 0.2, steel, 0.44, 0.1, 0.18),
+  ],
+  beacon: () => [CR(0.14, 0.18, 0.1, BASALT, 0, 0.05, 0), CY(0.032, 0.042, 0.76, SUIT, 0, 0.46, 0), CR(0.048, 0.048, 0.08, NASA, 0, 0.62, 0), O(0.085, 0.11, 0.085, PLASMA, 0, 0.92, 0), place(new THREE.TorusGeometry(0.09, 0.016, 4, 10), FOIL, 0, 0.85, 0, Math.PI / 2)],
+  crater: () => [moonRing(0.75, 0, 0, 0), moonRing(0.3, 0.55, 0, 0.45), R(0.16, BASALT, -0.58, 0.08, -0.3)],
+  solarfarm: () => [[-0.42, 0.42].map(x => [CY(0.03, 0.035, 0.44, steel, x, 0.22, 0), solarPanel(0.72, 0.56, x, 0.48, 0, 0.48, 0)]), F(0.22, 0.24, 0.2, SUIT, 0, 0.12, 0.34), QZ(0.12, 0.08, PLASMA, 0, 0.16, 0.445)],
+  bigcrystal: () => [moonMound(0.55, 0.14, 0.5, 0, 0.02, 0), [[0, 0, 0.2, 1.65, 0, 0, NEON], [0.32, 0.1, 0.14, 1.15, 0.12, -0.35, PLASMA], [-0.3, 0.12, 0.15, 1.25, 0.15, 0.38, mix(NEON, WHITE, 0.25)], [0.08, 0.3, 0.12, 0.85, 0.4, -0.1, PLASMA]].map(([x, z, r, h, rx, rz, col]) => sculpt(new THREE.CylinderGeometry(1, 0.8, 1, 6, 3), v => { const t = v.y + 0.5, k = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1; v.set(v.x * r * k, t * h, v.z * r * k); }, v => mix(col, WHITE, clamp(v.y * 0.75 + 0.2, 0, 0.7)), x, -0.02, z, rx, 0, rz))],
+  radiotower: () => [F(0.54, 0.14, 0.54, BASALT, 0, 0.07, 0), [[0.2, 0.2], [0.2, -0.2], [-0.2, 0.2], [-0.2, -0.2]].map(([x, z]) => rod([x, 0.12, z], [x * 0.2, 2.35, z * 0.2], 0.022, SUIT)), [0.7, 1.35, 1.95].map(y => F(0.36 - y * 0.11, 0.03, 0.36 - y * 0.11, NASA, 0, y, 0)), S(0.085, 0.085, 0.085, NASA, 0, 2.48, 0), place(new THREE.TorusGeometry(0.24, 0.018, 4, 12), PLASMA, 0, 1.95, 0, Math.PI / 2)],
+  moocow: () => moved([cowParts(), TO(0.245, 0.048, steel, 0.56, 0.98, 0, 0, Math.PI / 2, -0.45), TO(0.26, 0.018, FOIL, 0.58, 1.0, 0, 0, Math.PI / 2, -0.45), place(new THREE.TorusGeometry(0.24, 0.022, 4, 12), PLASMA, 0.88, 1.13, 0, 0, Math.PI / 2, -0.15), rod([0.68, 1.32, 0], [0.64, 1.48, 0], 0.014, SUIT), S(0.034, 0.034, 0.034, NASA, 0.64, 1.5, 0)], 0, 0, 0, 0, 0.5),
+  hab0: habDome(0), hab1: habDome(1), hab2: habDome(2),
+  moonpeak0: moonPeak(0), moonpeak1: moonPeak(1), moonpeak2: moonPeak(2),
+  earthrise: earthRise,
+  rocket: saturnRocket, moonbase: moonBase,
+  mooncoop: () => [PROPS.coop(),
+    // pressurized glass dome roof + solar wing + docking beacon + satellite dish
+    sculpt(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), v => v.set(v.x * 0.65, v.y * 0.55, v.z * 0.58), v => mix(glass, PLASMA, 0.25), 0, 1.9, 0),
+    place(new THREE.TorusGeometry(0.65, 0.04, 4, 12).scale(1, 0.9, 1), SUIT, 0, 1.92, 0, Math.PI / 2),
+    solarPanel(0.7, 0.55, 1.18, 1.48, 0, 0.55, 0),
+    CY(0.025, 0.03, 0.42, SUIT, -0.78, 2.0, -0.2), sculpt(new THREE.CylinderGeometry(0.22, 0.04, 0.08, 10, 1), v => v, SUIT, -0.78, 2.24, -0.2, 0.4, 0, 0.35),
+    S(0.07, 0.07, 0.07, PLASMA, 0, 2.48, 0), place(new THREE.TorusGeometry(0.36, 0.045, 4, 12), NASA, 0, 0.9, 0.66),
+  ],
+};
+
+let moonRig = null;
+function moonland() {
+  moonRig = null;
+  for (const row of rows) {
+    const { i } = row, past = i - finishRow, before = rowAt(i - 1), after = rowAt(i + 1), outer = row.outerProps = [];
+    if (row.type !== 'grass' || past > 15) continue;
+    // rocky crater cliff rims wherever regolith meets a deep-space chasm
+    for (const [next, side] of [[before, 1], [after, -1]]) if (next && next.type === 'water') {
+      row.group.add(freeze(model(`moonrim${side}`, () => [F(70, 0.36, 0.08, BASALT, 0, -0.22, side * 0.5),
+        Array.from({ length: 28 }, (_, j) => _ellipsoid(_spheres[0], 0.22 + (j * 7 % 5) * 0.05, 0.065 + (j * 3 % 4) * 0.015, 0.1 + (j * 5 % 3) * 0.015, j % 4 ? CRATER : LUNAR, j * 1.24 - 17.2 + (j * 5 % 4) * 0.08, -0.02, side * 0.47, 0, Math.sin(j * 3) * 0.4))], { cast: false })));
+    }
+    const plains = (from, to, s) => { for (let k = 0, x = from; x < Math.min(to, 16.5); k++, x += 1.25 + (k * 5 + i * 3 + 90) % 4 * 0.22) { const n = (k * 7 + i * 5 + (s > 0 ? 3 : 0) + 100) % 12; if (!outer.some(p => p.wide && Math.abs(p.x - s * x) < 1.8)) outer.push({ key: n < 3 ? 'crater' : n < 5 ? 'moonrock' : n === 5 ? 'bigcrystal' : n === 6 ? 'solarfarm' : n === 7 && x > 8.5 ? 'radiotower' : n === 8 && x > 8 && i % 2 ? 'moocow' : n === 9 ? 'crystal' : n === 10 ? 'mooncheese' : 'lander', x: s * x }); } };
+    if (past > 4 && past < 11) { for (const s of [1, -1]) plains(past < 6 ? 7.8 : 4.6, 17, s); if (past > 5 && past % 2 === 0) for (let x = -3.5; x <= 3.5; x += 2.3) outer.push({ key: Math.abs(x) < 1.5 ? 'crater' : 'crystal', x }); continue; }
+    if (past === 11) { for (let k = -3; k <= 3; k++) outer.push({ key: k % 2 ? `hab${(k + 6) % 3}` : 'solarfarm', x: k * 2.7, wide: true }); continue; }
+    if (past > 11) { if (past === 13) outer.push({ key: 'earthrise', x: 1.5, wide: true }); if (past === 14) for (let k = -2; k <= 2; k++) outer.push({ key: `moonpeak${(k + 6) % 3}`, x: k * 5.6, wide: true }); for (const s of [1, -1]) plains(s > 0 ? 0.5 : 1.2, 16.5, s); continue; }
+    for (const s of [1, -1]) {
+      const n = (i * 3 + (s > 0 ? 1 : 0) + 40) % 4;
+      if (i >= 0 && past < 1 && n === 1 || i === -3) { const x = s * (8.9 + (i * 5 + 70) % 3 * 0.4); outer.push({ key: `hab${(i + (s > 0 ? 1 : 0) + 9) % 3}`, x, wide: true }); }
+      if (past < 1 && i % 2 === 0) outer.push({ key: 'beacon', x: s * 6.75 });
+      plains(7.5, 16.5, s);
+    }
+    // hopping little green moon-sprites that duck into craters when you get close
+    if (i > 0 && past < 0 && i % 2 === 1) row.sprites = [0, 1].map(k => ((i * 13 + k * 17) % 11) - 5).filter((x, k, all) => !row.blocked.has(x) && all.indexOf(x) === k && !row.picks.some(p => p.x === x)).slice(0, 2).map((x, k) => { const sp = model('moonsprite', MOONSPRITE, { cast: false }); Object.assign(sp, { home: x + 0.15, down: 0, k: i + k * 3 }); sp.position.set(sp.home, 0, -0.1); row.group.add(sp); return sp; });
+  }
+  // Finish-line moonbase radar dish + a tiny patrolling saucer high overhead
+  const rig = new THREE.Group(); rig.position.z = -finishRow; levelRoot.add(rig);
+  const dish = model('basedish', () => [sculpt(new THREE.CylinderGeometry(0.45, 0.08, 0.14, 12, 1), v => v, SUIT, 0, 0, 0.06, Math.PI / 2 - 0.35), rod([0, 0, 0.06], [0, 0.14, 0.34], 0.02, NASA), S(0.055, 0.055, 0.055, PLASMA, 0, 0.16, 0.36)], { cast: false });
+  dish.position.set(6, 2.72, -4); rig.add(dish);
+  const patrol = model('patrolufo', () => saucer(0), { cast: false }); patrol.scale.setScalar(0.75); rig.add(patrol);
+  moonRig = { rig, dish, patrol };
+}
+function moonfolk(row, dt) {
+  row.sprites?.forEach(sp => {
+    const close = state === 'playing' && phase !== 'clear' && Math.abs(me.row - row.i) <= 1 && Math.abs(me.x - sp.home) < 1.9, was = sp.down; sp.down = clamp(sp.down + (close ? dt * 2.5 : -dt * 0.8), 0, 1);
+    const u = sp.down, t = clock * 0.85 + sp.k * 2.1, hop = Math.abs(Math.sin(t)) ** 1.4; // dreamy low-gravity hops!
+    sp.visible = u < 1; sp.position.y = u ? Math.sin(Math.min(1, u * 1.6) * Math.PI) * 0.48 - Math.max(0, u - 0.55) * 1.15 : hop * 0.34;
+    sp.rotation.set(0, sp.k * 1.7 + Math.sin(t) * 0.4, u ? -u * 1.8 : Math.sin(t) * 0.12);
+    if (was < 0.7 && u >= 0.7) { for (let i = 0; i < 8; i++) bits.add(sp.home + fx(0.2, -0.2), 0.05, -row.i - 0.1 + fx(0.2, -0.2), fx(1.2, -1.2), fx(2.4, 1), fx(1.2, -1.2), LUNAR, fx(0.7, 0.35), fx(0.9, 0.5)); if (state === 'playing') sound(920, 0.11, 'sine', 1640, 0.05); }
+  });
+}
+function moonShow() {
+  if (!moonRig) return;
+  const { rig, dish, patrol } = moonRig;
+  rig.visible = finishRow <= shownMaxRow + 2; if (!rig.visible) return;
+  dish.rotation.y = clock * 0.9;
+  const a = clock * 0.55;
+  patrol.position.set(Math.cos(a) * 6.2, 4.1 + Math.sin(clock * 2.4) * 0.25, -4.5 + Math.sin(a) * 2.0);
+  patrol.rotation.set(Math.sin(clock * 1.8) * 0.1, -a, Math.cos(clock * 1.5) * 0.12);
+}
+
 // A surfboard: pointed at the nose, square at the tail, curling up at both ends. Its deck sits at water-walking height.
 function board(len, style, mini = false) {
   const reach = len / 2 + 0.08, wide = x => 0.43 * (x > 0 ? (1 - x ** 2.4) ** 0.72 : (1 - Math.abs(x) ** 7 * 0.72) * (1 - x * x * 0.2)), lift = x => 0.09 * Math.abs(x) ** 5, wood = c('yellow', 0.45), M = c('magenta', 0.05), Y = c('yellow', 0.08), T = c('cyan', -0.1), N = c('blue', -0.45), C = mix(c('red', 0.1), orange, 0.35);
@@ -1769,13 +2040,16 @@ const THINGS = {
         dinoEye(0.83, 0.82, s * 0.205, 0.072, c('cyan', -0.2)), O(0.09, 0.028, 0.045, dark, 0.83, 0.895, s * 0.205, 0, 0, -0.2), O(0.02, 0.016, 0.012, ink, 1.08, 0.79, s * 0.1), CO(0.05, 0.13, bone, 0.62, 0.62, s * 0.24, s * 2.2)])];
   } },
   jeep: { len: 1.8, by: 'a lost safari jeep', parts: jeep, wheels: [0.41, -0.41].flatMap(z => [0.56, -0.56].map(x => [x, 0.28, z, 0.28, 0.18, c('red', -0.12)])) },
-  ufo: { len: 1.7, hover: true, by: 'a UFO with a learner driver', parts: () => [S(0.85, 0.2, 0.62, steel, 0, 0.65, 0), CY(0.5, 0.3, 0.16, mag, 0, 0.5, 0), S(0.4, 0.38, 0.36, glass, 0, 0.8, 0), S(0.17, 0.2, 0.16, grn, 0, 1.2, 0), [0.1, -0.1].flatMap(x => [CY(0.015, 0.015, 0.22, grn, x, 1.42, 0, 0, 0, -x * 3), S(0.05, 0.05, 0.05, yel, x * 1.4, 1.54, 0)]), S(0.07, 0.09, 0.05, ink, 0.07, 1.22, 0.14), S(0.07, 0.09, 0.05, ink, -0.08, 1.22, 0.14), [0, 1, 2, 3, 4, 5, 6, 7].map(i => S(0.075, 0.075, 0.075, i % 2 ? yel : red, Math.cos(i * 0.785) * 0.76, 0.68, Math.sin(i * 0.785) * 0.56))] },
-  rover: { len: 1.8, by: 'a moon rover doing wheelies', parts: () => [B(1.5, 0.16, 0.6, yel, 0, 0.55, 0), B(0.45, 0.35, 0.5, steel, -0.45, 0.8, 0), B(0.5, 0.05, 0.7, blu, 0.1, 0.95, 0, 0, 0, 0.25), CY(0.03, 0.03, 0.7, steel, 0.5, 0.95, 0), CY(0.26, 0.06, 0.14, white, 0.5, 1.35, 0, 0.4, 0, -0.5), B(0.2, 0.14, 0.16, ink, 0.62, 0.75, 0), [-0.6, 0, 0.6].flatMap(x => [...wheel(0.25, x, 0.38), ...wheel(0.25, x, -0.38)])] },
+  ufo: { len: 1.8, styles: 2, hover: true, by: 'a UFO with a learner driver', parts: saucer },
+  rover: { len: 1.9, by: 'a moon rover doing wheelies', parts: lunarRover, wheels: [1, -1].flatMap(k => [0.58, -0.58].map(x => [x, 0.25, k * 0.38, 0.25, 0.14, FOIL])) },
+  milktanker: { len: 2.6, by: 'a lunar milk tanker on express delivery', parts: milkTanker, wheels: [1, -1].flatMap(k => [0.84, -0.78].map(x => [x, 0.26, k * 0.37, 0.26, 0.15, NASA])) },
   cow: { len: 1.8, hover: true, by: 'a flying moon cow. Moo', parts: () => [
     cowParts(),
-    // Space collar & gold trim
+    // Space collar, gold trim & open-visor astro-helmet ring + antenna
     TO(0.245, 0.048, steel, 0.56, 0.98, 0, 0, Math.PI / 2, -0.45),
     TO(0.26, 0.018, yel, 0.58, 1.0, 0, 0, Math.PI / 2, -0.45),
+    place(new THREE.TorusGeometry(0.24, 0.022, 4, 12), PLASMA, 0.88, 1.13, 0, 0, Math.PI / 2, -0.15),
+    rod([0.68, 1.32, 0], [0.64, 1.48, 0], 0.014, SUIT), S(0.034, 0.034, 0.034, NASA, 0.64, 1.5, 0),
     // Twin retro jetpack canisters strapped across the back with layered exhaust flames
     TO(0.328, 0.026, red, -0.25, 0.79, 0, 0, Math.PI / 2),
     B(0.22, 0.18, 0.42, grey, -0.34, 1.14, 0, 0, 0, -0.15),
@@ -1796,7 +2070,7 @@ const RIDES = {
   surfboard: board,
   floe: iceFloe, raft,
   turtles: len => Array.from({ length: Math.max(1, Math.round(len)) }, (_, i) => { const x = -len / 2 + (i + 0.5) * len / Math.round(len); return [S(0.5, 0.24, 0.4, c('green', -0.45), x, -0.2, 0), S(0.36, 0.12, 0.28, grn, x, -0.03, 0), S(0.16, 0.13, 0.14, c('green', 0.15), x + 0.56, -0.16, 0), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, 0.11), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, -0.11), [0.36, -0.36].flatMap(z => [S(0.18, 0.05, 0.12, c('green', 0.15), x + 0.22, -0.24, z), S(0.14, 0.05, 0.1, c('green', 0.15), x - 0.3, -0.24, z)])]; }),
-  meteor: len => [B(len, 0.3, 0.8, grey, 0, -0.16, 0), R(0.42, grey, -len / 2 + 0.25, -0.35, 0), R(0.4, grey, len / 2 - 0.25, -0.35, 0.05), R(0.45, grey, 0, -0.45, 0), CY(0.17, 0.14, 0.05, c('muted', -0.15), len * 0.22, 0, 0.12), CY(0.11, 0.09, 0.05, c('muted', -0.15), -len * 0.2, 0, -0.16), S(0.12, 0.06, 0.12, orange, -len / 2, -0.25, 0)],
+  meteor: meteorRaft,
 };
 const PADS = {
   lily: () => {
@@ -1807,7 +2081,7 @@ const PADS = {
   crate,
   ring: () => [TO(0.33, 0.15, c('red', 0.15), 0, -0.1, 0, Math.PI / 2), CY(0.3, 0.3, 0.06, white, 0, -0.06, 0), [0, 1, 2, 3].map(i => B(0.14, 0.31, 0.34, white, Math.cos(i * 1.57 + 0.78) * 0.33, -0.1, Math.sin(i * 1.57 + 0.78) * 0.33, 0, -i * 1.57 + 0.78))],
   ice: icePad, pretzel: breadboard,
-  satellite: () => [B(0.84, 0.1, 0.84, blu, 0, -0.05, 0), [-0.28, 0, 0.28].flatMap(v => [B(0.03, 0.12, 0.86, steel, v, -0.045, 0), B(0.86, 0.12, 0.03, steel, 0, -0.045, v)]), S(0.2, 0.2, 0.2, yel, 0, -0.25, 0)],
+  satellite: satPad,
 };
 
 // ---- Scenery -----------------------------------------------------------------------------------
@@ -1817,6 +2091,7 @@ const rock = (a, snow) => [R(0.4, a, 0, 0.22, 0, 0.3, 0.4), R(0.24, mix(a, BLACK
 
 const PROPS = {
   ...ALPINE,
+  ...MOON,
   tree: () => farmTree(c('green', -0.45), c('green', 0.02)),
   apple: () => [farmTree(c('green', -0.38), c('green', 0.14)), [[0.2, 0.86, 0.37], [-0.16, 1.02, 0.35], [-0.42, 0.82, 0.25], [0.46, 0.88, 0.2], [0.05, 0.7, 0.36], [0.22, 1.22, 0.23], [-0.2, 1.3, 0.12], [-0.05, 0.86, 0.44], [0.36, 1.05, -0.12], [-0.4, 1.0, -0.1]].map(p => S(0.065, 0.065, 0.065, red, ...p)), [[0.42, 0.05, 0.28], [-0.3, 0.05, 0.4]].map(p => S(0.055, 0.055, 0.055, red, ...p))],
   blossom: () => [farmTree(new THREE.Color('#e88fa8'), new THREE.Color('#ffe3e8')), Array.from({ length: 9 }, (_, i) => F(0.07, 0.012, 0.05, new THREE.Color('#ffc4d0'), Math.sin(i * 2.4) * (0.2 + i * 0.035), 0.012, Math.cos(i * 2.4) * (0.2 + i * 0.035), 0, i))],
@@ -1901,10 +2176,6 @@ const PROPS = {
   },
   jungletree: () => [CY(0.14, 0.22, 0.9, brown, 0, 0.45, 0), S(0.56, 0.3, 0.56, leaf, 0, 1, 0), S(0.38, 0.26, 0.38, grn, 0.08, 1.3, 0), CY(0.02, 0.02, 0.6, grn, 0.38, 0.75, 0.3), CY(0.02, 0.02, 0.4, grn, -0.4, 0.8, 0.2)],
   mossrock: () => [rock(grey, null), S(0.28, 0.08, 0.26, grn, 0, 0.55, 0)],
-  moonrock: () => rock(mix(grey, mag, 0.2), null),
-  alien: () => [S(0.22, 0.32, 0.2, grn, 0, 0.3, 0), S(0.28, 0.26, 0.24, c('green', 0.1), 0, 0.78, 0), S(0.15, 0.15, 0.08, white, 0, 0.82, 0.2), S(0.075, 0.08, 0.06, ink, 0, 0.82, 0.27), [1, -1].flatMap(s => [CY(0.02, 0.02, 0.28, grn, s * 0.14, 1.1, 0, 0, 0, -s * 0.4), S(0.06, 0.06, 0.06, yel, s * 0.2, 1.24, 0), CY(0.03, 0.03, 0.35, grn, s * 0.28, 0.45, 0, 0, 0, s * 2.4)])],
-  flag: () => [CY(0.025, 0.025, 1.3, steel, -0.25, 0.65, 0), B(0.62, 0.4, 0.04, red, 0.08, 1.08, 0), S(0.1, 0.12, 0.04, white, 0.08, 1.08, 0.02), S(0.3, 0.08, 0.3, grey, -0.25, 0.02, 0)],
-  crystal: () => [CO(0.16, 0.9, mag, 0, 0.45, 0), CO(0.12, 0.6, c('magenta', 0.35), 0.22, 0.28, 0.08, 0, 0, -0.4), CO(0.12, 0.55, c('cyan', 0.2), -0.2, 0.26, 0.05, 0, 0, 0.45)],
   // The big thing to find behind each finish line.
   barn: farmBarn, windmill, millsails,
   skyscraper: eggTower, liberhen,
@@ -1924,7 +2195,6 @@ const PROPS = {
       Array.from({ length: 11 }, (_, i) => { const a = i * 2.4 + 0.5, d = 1.93 + (i % 3) * 0.1, q = 0.13 + (i * 7 % 5) * 0.035; return [R(q, i % 2 ? ash : clay, Math.sin(a) * d, q * 0.45, Math.cos(a) * d), O(q * 0.75, q * 0.3, q * 0.75, moss, Math.sin(a) * d, q * 1.2, Math.cos(a) * d)]; }),
       [0.35, 1.25, 2.6, 3.9, 5.1, 5.8].flatMap(a => [-1, -0.5, 0, 0.5, 1].map(f => again(Q(0.06, 0.42 - Math.abs(f) * 0.07, c('green', -0.45), c('green', 0.05), 0, 0, 0, 0.75), Math.sin(a) * 1.92, 0.04, Math.cos(a) * 1.92, 0, a + f * 0.9)))];
   },
-  rocket: () => [CY(0.6, 0.7, 2.6, white, 0, 1.9, 0), CO(0.6, 1.1, red, 0, 3.75, 0), CY(0.28, 0.28, 0.1, glass, 0, 2.5, 0.6, Math.PI / 2), TO(0.28, 0.06, blu, 0, 2.5, 0.65), [0, 1, 2, 3].map(i => B(0.8, 0.9, 0.12, red, Math.cos(i * 1.57) * 0.8, 0.75, Math.sin(i * 1.57) * 0.8, 0, -i * 1.57)), CY(0.4, 0.55, 0.4, ink, 0, 0.45, 0)],
   frostcoop: () => [PROPS.coop(), [1, -1].map(s => sculpt(new THREE.BoxGeometry(1, 1, 1, 8, 2, 10), v => { const x = v.x, z = v.z; v.set(x * 1.26 + (x * s > 0.4 ? 0.05 * Math.sin(z * 19) * s : 0), v.y * 0.13 + 0.015 * Math.sin(z * 9), z * 1.52); }, v => v.y > 0 ? SNOW : CHILL, s * 0.46, 1.85, 0, 0, 0, -s * 0.6)), O(0.12, 0.08, 0.77, SNOW, 0, 2.14, 0), Array.from({ length: 9 }, (_, i) => { const t = (i - 4) / 4; return S(0.045, 0.05, 0.045, [red, GLOW, hex('#4fc3a1'), hex('#5aa9ff')][i % 4], t * 1.0, 2.0 - Math.abs(t) * 0.68, 0.84); })],
   coop: () => [B(1.9, 1.1, 1.3, c('yellow', 0.05), 0, 0.85, 0), [1, -1].map(s => B(1.4, 0.12, 1.6, c('red', -0.2), s * 0.52, 1.72, 0, 0, 0, -s * 0.6)), B(0.95, 0.95, 1.28, c('yellow', 0.05), 0, 1.4, 0, 0, 0, Math.PI / 4), CY(0.32, 0.32, 0.06, ink, 0, 0.9, 0.64, Math.PI / 2), B(0.64, 0.45, 0.06, ink, 0, 0.66, 0.64), B(0.6, 0.06, 1, brown, 0, 0.2, 1.05, 0.42), [0.8, -0.8].flatMap(x => [0.5, -0.5].map(z => B(0.14, 0.5, 0.14, brown, x, 0.2, z))), S(0.13, 0.17, 0.08, white, 0, 1.5, 0.66)],
   chick: () => [O(0.2, 0.18, 0.21, yel, 0, 0.22, 0), O(0.15, 0.15, 0.145, c('yellow', 0.15), 0, 0.45, 0.04), CO(0.042, 0.1, orange, 0, 0.44, 0.21, Math.PI / 2), [1, -1].map(s => [O(0.028, 0.036, 0.028, ink, s * 0.075, 0.485, 0.155), O(0.01, 0.012, 0.01, WHITE, s * 0.078, 0.5, 0.18), again(Q(0.075, 0.2, c('yellow', 0.1), c('yellow', 0.4), 0, 0, 0, -1.9), s * 0.19, 0.28, 0.08, 0, s * 0.25, s * 0.5)]),
@@ -2144,8 +2414,8 @@ const WORLDS = [
     block: ['fern', 'dinoegg', 'mossrock', 'jungletree'], outer: ['jungletree', 'fern', 'palm', 'jungletree'], cars: ['rex', 'trike', 'jeep'], ride: 'turtles', pad: 'lily', landmark: 'volcano', train: orange, air: { color: c('yellow', 0.4), vy: 0.3, size: 0.12 }, root: 196, tempo: 0.16 },
   { name: 'Bawkvaria', hint: 'Hear the bells? The cows are coming home!', alpine: true, stampede: true, ground: [hex('#92d065'), hex('#84c558')], road: hex('#c6b9a6'), dash: white, water: hex('#2ea9c0'), sky: hex('#a6d9fa'), fleck: white,
     block: ['alpfir', 'geraniumtub', 'hayman', 'edelrock', 'gnome', 'cuckoo', 'alphorn', 'churns'], outer: ['alpfir'], cars: ['postbus', 'wagon', 'cheese', 'geese'], ride: 'raft', pad: 'pretzel', landmark: 'church', beside: 'clockhouse', train: red, air: { color: hex('#fff7c9'), vy: 0.12, size: 0.08 }, root: 233, tempo: 0.18 },
-  { name: 'The Moooon', hint: 'Watch the launch rails — the cows found a rocket sled!', sled: true, ground: [mix(c('muted', 0.35), c('magenta'), 0.15), mix(c('muted', 0.25), c('magenta'), 0.15)], road: mix(c('muted', -0.3), c('magenta', -0.4), 0.4), dash: c('magenta'), water: mix(ink, c('magenta', -0.7), 0.4), sky: mix(ink, c('magenta', -0.7), 0.3), fleck: c('muted', -0.05), stars: true,
-    block: ['moonrock', 'alien', 'flag', 'crystal'], outer: ['moonrock', 'crystal', 'moonrock'], cars: ['ufo', 'rover', 'cow'], ride: 'meteor', pad: 'satellite', landmark: 'rocket', train: mag, air: { color: white, vy: 0.2, size: 0.08 }, root: 247, tempo: 0.15 },
+  { name: 'The Moooon', hint: 'Watch the launch rails — the cows found a rocket sled!', moon: true, sled: true, ground: [hex('#c5bdd6'), hex('#b6aecb')], road: hex('#524c6b'), dash: hex('#4de3f7'), water: hex('#181432'), sky: hex('#231c42'), fleck: hex('#e466e8'), stars: true,
+    block: ['moonrock', 'alien', 'flag', 'crystal', 'dish', 'mooncheese', 'lander', 'astrodome'], outer: ['moonrock', 'crystal', 'crater'], cars: ['ufo', 'rover', 'milktanker', 'cow'], ride: 'meteor', pad: 'satellite', landmark: 'rocket', beside: 'moonbase', train: mag, air: { color: white, vy: 0.2, size: 0.08 }, root: 247, tempo: 0.15 },
 ];
 const worldAt = n => WORLDS[n % WORLDS.length];
 const worldName = n => worldAt(n).name + (n >= WORLDS.length ? ` ${Math.floor(n / WORLDS.length) + 1}` : '');
@@ -2399,6 +2669,7 @@ const THOUGHTS = ['Is it safe?', 'Any minute now...', 'I left the oven on!', 'Do
 const JIM_THOUGHTS = ['Anybody seen a hen around here?', 'Is the delivery truck here yet?', 'Just me and these crazy cows.', 'I look GOOD today.', 'I bet the beach has hens.', 'Nobody tell the lady with the rake.', 'I could be in the movies.', 'Pack light. Bring the guitar.'];
 const JIM_BEACH = ['Smell that sea air!', 'Now THIS is California.', 'Feathers: perfect. Nerves: not.', 'Crab for dinner? Maybe.', 'She must be here somewhere...'];
 const ALP_THOUGHTS = ['Is that a pretzel?', 'My lederhosen itch.', 'Who IS that singing?', 'Yodel-ay... ahem.', 'Smells like cheese.', 'Such fresh air!', 'Cuckoo? Where?'];
+const MOON_THOUGHTS = ['One small cluck...', 'Is it REALLY cheese?', 'My feathers feel light!', 'Look, Earth!', 'Did that cow just fly?', 'Beam me up!', 'Zero gravity, zero chill.'];
 const jim = () => CHICKENS[look.chicken].jim;
 const POOFS = ['POOF!', 'BA-GAWK!', 'SQUAWK!', 'FLOOF!', 'BOK BOK BOOM!', 'FEATHERS!'], SPLASHES = ['SPLOOSH!', 'BLUB BLUB!', 'SOGGY!', 'BA-GLUB!'];
 
@@ -2645,6 +2916,16 @@ function strip(type, i) {
     if (world.alpine && type === 'road') return [F(70, 0.5, 1.02, mix(world.road, BLACK, 0.2), 0, -0.3, 0), Array.from({ length: 4 }, (_, k) => Array.from({ length: 84 }, (_, j) => { const n = (j * 7 + k * 5 + variant * 3) % 9; return P(0.37, 0.225, mix(world.road, n > 4 ? WHITE : hex('#9a8570'), n * 0.035), j * 0.41 - 17.2 + (k % 2) * 0.2, -0.042, (k - 1.5) * 0.252); })),
       scatter(9).map(([x, z], j) => place(new THREE.ConeGeometry(0.02, 0.1, 3), SPRING, x, 0, (z > 0 ? 0.38 : -0.38), 0, j))];
     if (world.alpine && type === 'trail') { const dirt = hex('#c9a878'), print = hex('#9c7a50'); return [F(70, 0.5, 1.02, dirt, 0, -0.3, 0), Array.from({ length: 44 }, (_, j) => { const x = j * 0.8 - 17, z = ((j * 0.37 + variant * 0.2) % 0.7) - 0.35; return [1, -1].map(k => D(0.07, 0.032, print, x, -0.042, z + k * 0.045, 0, 5)); }), scatter(28).map(([x, z], j) => D(0.05, 0.05, [GERANIUM, white, PETAL, SKYBLUE][j % 4], x * 0.95, -0.036, -z, j, 5))]; }
+    if (world.moon && type === 'grass') { const base = world.ground[variant % 2], rim = mix(base, WHITE, 0.28), pit = mix(base, BASALT, 0.45); return [F(70, 0.6, 1.02, base, 0, -0.3, 0),
+      // impact craters in lunar regolith
+      scatter(14).map(([x, z], j) => { const r = 0.14 + (j % 4) * 0.06; return [D(r * 1.15, r * 0.95, rim, x, 0.008, z * 0.75, j, 8), D(r * 0.85, r * 0.7, pit, x, 0.013, z * 0.75, j, 8)]; }),
+      // astronaut bootprints across the dust
+      Array.from({ length: 10 }, (_, j) => { const x = (variant * 4.1 - 8.5) + j * 0.32, z = Math.sin(j * 0.55 + variant) * 0.22 + (j % 2 ? 0.07 : -0.07); return [P(0.11, 0.06, pit, x, 0.015, z, 0.12), P(0.09, 0.014, rim, x, 0.019, z, 0.12)]; }),
+      scatter(16).map(([x, z], j) => P(0.055, 0.055, j % 4 ? mix(base, WHITE, 0.35) : PLASMA, -x, 0.015, -z, j))]; }
+    if (world.moon && type === 'road') { const rut = mix(world.road, ink, 0.32), tread = mix(world.road, LUNAR, 0.28); return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0),
+      [0.25, -0.25].map(z => [P(70, 0.18, rut, 0, -0.044, z), Array.from({ length: 34 }, (_, j) => P(0.055, 0.15, tread, j * 1.04 - 17 + variant * 0.15, -0.04, z, j % 2 ? 0.45 : -0.45))]),
+      Array.from({ length: 18 }, (_, j) => P(0.85, 0.055, j % 2 ? FOIL : PLASMA, j * 2.1 - 17.8, -0.039, -0.5)),
+      scatter(8).map(([x, z], j) => D(0.16 + (j % 3) * 0.05, 0.12 + (j % 2) * 0.04, rut, x, -0.042, z * 0.55, 0, 6))]; }
     if (type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0), scatter(22).map(([x, z], j) => j % 3 ? F(0.07, 0.1, 0.07, mix(world.ground[0], BLACK, 0.15), x, 0.03, z) : F(0.1, 0.06, 0.1, world.fleck, x, 0.02, z))];
     if (type === 'road') return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), Array.from({ length: 18 }, (_, j) => P(0.8, 0.07, world.dash, j * 2.4 - 20.4, -0.04, -0.5)), scatter(10).map(([x, z]) => P(0.16, 0.1, mix(world.road, BLACK, 0.2), x, -0.042, z * 0.7))];
     if (world.city && type === 'rail') return [F(70, 0.5, 1.02, hex('#8d857d'), 0, -0.3, 0), Array.from({ length: 50 }, (_, j) => F(0.24, 0.05, 0.84, hex('#6b4c38'), j * 0.7 - 17, -0.035, 0)), [0.26, -0.26].map(z => [F(70, 0.06, 0.05, hex('#dfe5ea'), 0, 0.01, z), P(70, 0.12, hex('#5b5350'), 0, -0.024, z)]), [0.47, -0.47].map(z => [F(70, 0.07, 0.09, PETAL, 0, -0.01, z), Array.from({ length: 58 }, (_, j) => P(0.12, 0.096, ink, j * 0.6 - 17, 0.028, z))]), scatter(32).map(([x, z], j) => P(0.08, 0.07, hex(j % 2 ? '#a69e95' : '#746c65'), x, -0.04, z, j))];
@@ -2669,6 +2950,9 @@ function strip(type, i) {
       Array.from({ length: 22 }, (_, j) => { const x = ((j * 5.73 + variant * 3.1) % 30) - 15, z = ((j * 0.43 + variant * 0.19) % 0.72) - 0.36; return [P(0.28, 0.055, bone, x, -0.035, z, j * 0.9), D(0.05, 0.05, bone, x + 0.14, -0.035, z, 0, 5), D(0.05, 0.05, bone, x - 0.14, -0.035, z, 0, 5)]; }),
       [-7.8, -1.2, 5.4].map((x, j) => [S(0.18, 0.1, 0.16, bone, x + variant * 0.5, -0.01, j % 2 ? 0.2 : -0.2), [-0.07, 0.07].map(z => S(0.04, 0.04, 0.04, ink, x + variant * 0.5 + 0.11, 0.02, (j % 2 ? 0.2 : -0.2) + z))])]; }
     if (type === 'finish') return [F(70, 0.6, 1.02, world.ground[0], 0, -0.3, 0), Array.from({ length: 26 }, (_, j) => [0, 1].map(k => P(0.5, 0.5, (j + k) % 2 ? white : ink, j * 0.5 - 6.25, 0.02, k * 0.5 - 0.25)))];
+    if (world.moon) return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0),
+      scatter(10).map(([x, z], j) => D(0.9 + (j % 3) * 0.45, 0.18 + (j % 2) * 0.07, j % 2 ? hex('#2f225a') : hex('#1d3a58'), x, -0.395, z * 0.6, j * 0.3, 6)),
+      scatter(36).map(([x, z], j) => P(j % 5 === 0 ? 0.11 : 0.055, j % 5 === 0 ? 0.11 : 0.055, [WHITE, FOIL, PLASMA, WHITE, NEON][j % 5], x, -0.386, z, j))];
     const waves = world.stars ? scatter(30).map(([x, z], j) => P(j % 4 ? 0.05 : 0.1, j % 4 ? 0.05 : 0.1, j % 3 ? white : yel, x, -0.388, z)) : scatter(20).map(([x, z], j) => P(0.35 + (j % 3) * 0.15, 0.045, mix(world.water, WHITE, 0.35), x, -0.39, z));
     if (world.frost) return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0), waves, scatter(22).map(([x, z], j) => D(0.07 + j % 4 * 0.028, 0.07 + j % 4 * 0.028, j % 3 ? SNOW : ICE, -x, -0.385, z, j, 5))];
     return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0), waves];
@@ -2821,7 +3105,7 @@ function buildLevel(n) {
         for (let x = 0; ;) {
           const len = Math.max(2, Math.round((rnd(2.6, 4.4) - hard * 0.15) * 2) / 2), wait = rnd(1.5, 2.2 + Math.min(hard, 8) * 0.12);
           if (x + len + 1 > WRAP) break;
-          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : world.ride === 'barge' || world.ride === 'floe' || world.ride === 'raft' ? (row.items.length + i) % 3 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style), { cast: false, receive: true }); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
+          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : world.ride === 'barge' || world.ride === 'floe' || world.ride === 'raft' || world.ride === 'meteor' ? (row.items.length + i) % 3 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style), { cast: false, receive: true }); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
           row.items.push({ start: x + len / 2, len, mesh });
           x += len + wait;
         }
@@ -2954,12 +3238,13 @@ function buildLevel(n) {
   screens = []; if (world.city) cityscape();
   skaters = []; if (world.frost) frostland();
   alm = null; if (world.alpine) almland();
+  moonRig = null; if (world.moon) moonland();
   // The coop, the landmark, and clear ground round them.
   for (const row of rows) if (row.i > finishRow && row.i < finishRow + 5) {
     row.innerProps = row.innerProps.filter(p => Math.abs(p.x) >= 9.5);
     row.outerProps = row.outerProps.filter(p => Math.abs(p.x) >= 9.5);
   }
-  const home = rowAt(finishRow + 2); freeze(put(home, world.frost ? 'frostcoop' : world.alpine ? 'alpcoop' : 'coop', 0));
+  const home = rowAt(finishRow + 2); freeze(put(home, world.frost ? 'frostcoop' : world.alpine ? 'alpcoop' : world.moon ? 'mooncoop' : 'coop', 0));
   plantThickets(); wakeVolcanoes();
   freeze(put(rowAt(finishRow + 3), world.landmark, -5)); freeze(put(rowAt(finishRow + 4), world.beside ?? world.landmark, 6));
   sails = null; if (world.farm) { sails = put(rowAt(finishRow + 4), 'millsails', 6); sails.position.set(6, 3.88, 0.38); }
@@ -3301,7 +3586,7 @@ function update(dt) {
     if (move) { if (!wanted && me.held > 0.3) me.held = 0.22; hop(...move); }
   }
   me.idle += dt; me.rest += dt;
-  if (me.idle > 6) { me.idle = 0; const list = world.alpine ? ALP_THOUGHTS : !jim() ? THOUGHTS : world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
+  if (me.idle > 6) { me.idle = 0; const list = world.alpine ? ALP_THOUGHTS : world.moon ? MOON_THOUGHTS : !jim() ? THOUGHTS : world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
 
   // What is in the rows the chicken overlaps?
   for (const i of [Math.floor(me.row), Math.ceil(me.row)]) {
@@ -3823,6 +4108,7 @@ function draw(dt) {
   const minRow = shownMinRow = onTitle ? -7 : Math.floor(focus - viewBack);
   const maxRow = shownMaxRow = onTitle ? 24 : Math.ceil(focus + viewAhead + (phase === 'clear' ? 4 : 0));
   if (world.alpine) almShow(still ? 0 : dt, still);
+  if (world.moon) moonShow();
   for (const row of rows) {
     row.group.visible = row.i >= minRow && row.i <= maxRow;
     if (!row.group.visible) continue;
@@ -3832,6 +4118,7 @@ function draw(dt) {
     }
     if (row.pigeons) flutterPigeons(row, still ? 0 : dt);
     if (world.frost || world.alpine) snowfolk(row, still ? 0 : dt);
+    if (world.moon) moonfolk(row, still ? 0 : dt);
     if (row.type === 'road') for (const item of row.items) {
       const { mesh, thing } = item, x = itemX(row, item), vis = Math.abs(x) < viewHalfX + item.len * 0.5;
       mesh.visible = vis; if (!vis) continue;
