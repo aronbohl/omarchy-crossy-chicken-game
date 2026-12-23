@@ -983,8 +983,8 @@ const SNOW = hex('#fbfdff'), CHILL = hex('#a9c4e8'), ICE = hex('#a5e0f2'), GLACI
 const heap = (rx, ry, rz, x, y, z, turn = 0) => sculpt(new THREE.SphereGeometry(1, 11, 5), v => { const k = 1 + 0.07 * Math.sin(v.x * 5 + x * 7) + 0.06 * Math.sin(v.z * 6 + z * 9 + v.x * 3); v.set(v.x * rx * k, v.y * ry, v.z * rz * k); }, v => mix(CHILL, SNOW, clamp(v.y * 0.9 + 0.72, 0, 1)), x, y, z, 0, turn);
 const icicles = (n, wide, x, y, z, turn = 0) => Array.from({ length: n }, (_, i) => { const l = 0.08 + (i * 5 % 4) * 0.035; return again(place(new THREE.ConeGeometry(0.02, l, 5), ICE, (i - (n - 1) / 2) * wide / n, -l / 2, 0, Math.PI), x, y, z, 0, turn); });
 // One skirt of a fir: scalloped boughs, laden on top and dark beneath.
-const boughs = (r, h, y, low, high, seed) => sculpt(new THREE.ConeGeometry(1, 1, 18, 3, true), v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x), wave = Math.sin(a * 6 + seed), q = t ** 1.12 * r * (1 + 0.15 * t * wave); v.set(Math.cos(a) * q, y + h * (1 - t) - t * t * 0.05 * wave, Math.sin(a) * q); },
-  v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x); return mix(mix(high, low, t * 0.8), SNOW, clamp((0.7 - t + Math.sin(a * 6 + seed) * 0.16 + Math.sin(a * 3 + seed * 2) * 0.12) * 3.4, 0, 1)); });
+const boughs = (r, h, y, low, high, seed, snow = 1) => sculpt(new THREE.ConeGeometry(1, 1, 18, 3, true), v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x), wave = Math.sin(a * 6 + seed), q = t ** 1.12 * r * (1 + 0.15 * t * wave); v.set(Math.cos(a) * q, y + h * (1 - t) - t * t * 0.05 * wave, Math.sin(a) * q); },
+  v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x); return mix(mix(high, low, t * 0.8), SNOW, clamp((0.7 - t + Math.sin(a * 6 + seed) * 0.16 + Math.sin(a * 3 + seed * 2) * 0.12) * 3.4, 0, 1) * snow); });
 const fir = (q, tall, n, seed = 0, low = hex('#2a7a63'), high = hex('#55ad80')) => [CR(0.07 * q, 0.1 * q, 0.34, BARK, 0, 0.15, 0), heap(0.34 * q, 0.07, 0.32 * q, 0, 0.02, 0), Array.from({ length: n }, (_, i) => { const t = i / n; return boughs((0.5 - t * 0.34) * q, tall / n * 1.55, 0.2 + t * tall, low, high, seed + i * 1.9); }), O(0.05 * q, 0.07, 0.05 * q, SNOW, 0, 0.2 + tall * (1 + 0.5 / n), 0)];
 const pengu = (wool, hat = 0) => [O(0.17, 0.235, 0.17, COAT, 0, 0.27, 0), O(0.12, 0.2, 0.135, SNOW, 0.075, 0.25, 0), O(0.145, 0.135, 0.14, COAT, 0.02, 0.56, 0), CO(0.036, 0.11, orange, 0.2, 0.54, 0, 0, 0, -Math.PI / 2), TO(0.125, 0.04, wool, 0.02, 0.44, 0, Math.PI / 2), F(0.03, 0.17, 0.07, wool, 0.16, 0.36, 0.07),
   [1, -1].map(k => [O(0.05, 0.07, 0.05, SNOW, 0.115, 0.57, k * 0.055), O(0.016, 0.024, 0.016, ink, 0.162, 0.58, k * 0.055), O(0.07, 0.16, 0.03, COAT, -0.01, 0.29, k * 0.18, k * -0.35), O(0.085, 0.025, 0.055, orange, 0.06, 0.025, k * 0.08)]),
@@ -1123,7 +1123,7 @@ function snowfolk(row, dt) {
     const close = state === 'playing' && phase !== 'clear' && Math.abs(me.row - row.i) <= 1 && Math.abs(me.x - hare.home) < 1.9, was = hare.down; hare.down = clamp(hare.down + (close ? dt * 2.4 : -dt * 0.8), 0, 1);
     const u = hare.down, t = clock * 1.1 + hare.k * 2.3, hop = Math.max(0, Math.sin(t)) ** 8;
     hare.visible = u < 1; hare.position.y = u ? Math.sin(Math.min(1, u * 1.7) * Math.PI) * 0.42 - Math.max(0, u - 0.55) * 1.2 : hop * 0.14; hare.rotation.set(0, hare.k * 1.7 + Math.floor(t / (Math.PI * 2)) * 0.7, u ? -u * 1.9 : hop * 0.2);
-    if (was < 0.7 && u >= 0.7) { for (let i = 0; i < 9; i++) bits.add(hare.home + fx(0.2, -0.2), 0.05, -row.i - 0.1 + fx(0.2, -0.2), fx(1.4, -1.4), fx(2.6, 1), fx(1.4, -1.4), SNOW, fx(0.6, 0.3), fx(0.9, 0.5)); if (state === 'playing') noise(0.09, 0.05, 2600); }
+    if (was < 0.7 && u >= 0.7) { for (let i = 0; i < 9; i++) bits.add(hare.home + fx(0.2, -0.2), 0.05, -row.i - 0.1 + fx(0.2, -0.2), fx(1.4, -1.4), fx(2.6, 1), fx(1.4, -1.4), world.alpine ? SPRING : SNOW, fx(0.6, 0.3), fx(0.9, 0.5)); if (state === 'playing') { if (world.alpine) sound(2500, 0.13, 'sine', 3100, 0.035); else noise(0.09, 0.05, 2600); } }
   });
   if (row.seal) { const t = (clock * 0.32 + row.seal.k * 0.37) % 1, up = THREE.MathUtils.smoothstep(t, 0.1, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.72, 0.82)); row.seal.visible = up > 0.01; row.seal.position.y = lerp(-1.05, -0.36, up) + Math.sin(clock * 2.4) * 0.02; row.seal.rotation.y = Math.sin(clock * 0.9 + row.seal.k) * 0.8; }
   row.chimneys?.forEach(x => { if (dt && fx() < dt * 1.6) puffs.add(x, 2.0, -row.i - 0.2, fx(0.35, 0.05), fx(0.9, 0.5), 0, mix(SNOW, grey, fx(0.3)), fx(1.5, 0.9), fx(0.34, 0.2)); });
@@ -1141,6 +1141,271 @@ function snowflake() {
   return new THREE.CanvasTexture(cv);
 }
 let flake = null;
+
+// ---- The Alps: geraniums, onion domes, and somebody yodelling --------------------------------------
+const PLASTER = ['#fff5e2', '#fbe3b0', '#f9d9cc'].map(hex), TIMBER = hex('#9a6038'), UMBER = hex('#5f3a24'), TILE = hex('#c4603f'), GERANIUM = hex('#ea3a4f'), LEATHER = hex('#8a5a34'), LODEN = hex('#3f7a4c'), PRETZEL = hex('#b8692c'), STONE = hex('#b9b2a8'), SKYBLUE = hex('#4a93dd');
+const spruce = (q, tall, n, seed = 0) => [CR(0.07 * q, 0.1 * q, 0.34, BARK, 0, 0.15, 0), Array.from({ length: n }, (_, i) => { const t = i / n; return boughs((0.48 - t * 0.33) * q, tall / n * 1.55, 0.2 + t * tall, mix(hex('#1f6b4a'), hex('#3c9458'), t * 0.6), hex('#7cc96c'), seed + i * 1.9, 0); })];
+const bud = (r, color, x, y, z) => place(new THREE.OctahedronGeometry(r), color, x, y, z, 0.4, 0.6);          // eight sides are plenty for a petal
+const geraniums = (wide, x, y, z) => [B(wide, 0.09, 0.1, UMBER, x, y, z), Array.from({ length: Math.round(wide / 0.085) }, (_, i) => { const n = Math.round(wide / 0.085), q = x + (i - (n - 1) / 2) * wide / n; return [bud(0.065, i % 2 ? LEAFY : SPRING, q, y + 0.06, z + 0.01), bud(0.05, i % 3 ? GERANIUM : hex('#ff8fae'), q + 0.02, y + 0.1 + i % 2 * 0.025, z + 0.03)]; })];
+const shuttered = (x, y, z, tone, w = 0.24, h = 0.3) => [F(w + 0.05, h + 0.05, 0.03, white, x, y, z), F(w, h, 0.05, hex('#7fb4d6'), x, y, z), F(0.02, h, 0.06, white, x, y, z), F(w, 0.02, 0.06, white, x, y + 0.02, z), [1, -1].map(k => [F(w * 0.48, h + 0.04, 0.04, tone, x + k * (w * 0.78), y, z + 0.005), F(w * 0.3, 0.02, 0.05, mix(tone, BLACK, 0.25), x + k * (w * 0.78), y, z + 0.006)])];
+const gable = (w, h, d, color, x, y, z) => sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.y + 0.5; v.set(x + v.x * w * (1 - t * 0.999), y + t * h, z + v.z * d); }, color);
+const goat = (x, y, z) => { const coat = hex('#f3ece0'), dark = hex('#8a7a68'); return moved([O(0.17, 0.11, 0.09, coat, 0, 0.25, 0), O(0.08, 0.065, 0.055, coat, 0.2, 0.39, 0), O(0.055, 0.04, 0.04, hex('#e3cdb8'), 0.27, 0.36, 0), rod([0.1, 0.28, 0], [0.19, 0.38, 0], 0.05, coat), CO(0.022, 0.09, dark, 0.25, 0.28, 0, Math.PI), [1, -1].map(k => [bend(0.018, 0.006, (p, t) => p.set(0.18 - t * 0.09, 0.44 + t * 0.12, k * 0.03), new V3(0, 0, 1), dark, dark), S(0.012, 0.014, 0.01, ink, 0.235, 0.41, k * 0.045), O(0.045, 0.015, 0.022, coat, 0.16, 0.4, k * 0.07, 0, k * 0.5), [0.1, -0.1].map(q => CY(0.016, 0.018, 0.2, dark, q, 0.09, k * 0.05))]), CO(0.03, 0.09, coat, -0.17, 0.32, 0, 0, 0, 0.7), O(0.026, 0.03, 0.026, gold, 0.17, 0.25, 0)], x, y, z); };
+// A farmhouse with its gable to the street: plaster below, timber above, and stones to hold the roof down.
+function chalet(tone) {
+  const wall = PLASTER[tone], shut = [LODEN, hex('#c23c3c'), hex('#3a6fae')][tone], wood = mix(TIMBER, UMBER, tone * 0.22), lean = 0.42;
+  return [F(1.86, 0.8, 0.72, wall, 0, 0.4, -0.04), F(1.9, 0.1, 0.76, STONE, 0, 0.05, -0.04), F(1.86, 0.5, 0.7, wood, 0, 1.04, -0.04), gable(1.88, 0.44, 0.7, wood, 0, 1.28, -0.04), Array.from({ length: 9 }, (_, i) => F(0.012, 0.5, 0.02, UMBER, (i - 4) * 0.21, 1.04, 0.315)),
+    [1, -1].map(k => [B(1.24, 0.07, 0.98, UMBER, k * 0.55, 1.5, 0, 0, 0, -k * lean), Array.from({ length: 5 }, (_, i) => F(0.235, 0.035, 0.99, mix(hex('#a9674a'), hex('#7d4a38'), (i * 3 % 5) * 0.2), k * (0.1 + i * 0.225), 1.735 - i * 0.1, 0, 0, 0, -k * (lean + 0.05))), [0.35, 0.85].map((q, i) => R(0.055, STONE, k * q, 1.68 - q * 0.4 + 0.08, i * 0.3 - 0.1)), F(1.2, 0.07, 0.03, mix(wood, WHITE, 0.25), k * 0.55, 1.49, 0.49, 0, 0, -k * lean)]),
+    // ground floor: a painted door, and a saint's worth of scrollwork
+    F(0.42, 0.62, 0.04, hex('#e9c98a'), 0, 0.33, 0.325), F(0.3, 0.52, 0.06, UMBER, 0, 0.28, 0.325), CR(0.15, 0.15, 0.06, UMBER, 0, 0.53, 0.325, Math.PI / 2), S(0.02, 0.02, 0.02, gold, 0.09, 0.28, 0.365), [1, -1].map(k => [shuttered(k * 0.58, 0.46, 0.325, shut), geraniums(0.4, k * 0.58, 0.24, 0.37), place(new THREE.TorusGeometry(0.07, 0.012, 4, 12, 4.4), hex('#e0a24a'), k * 0.29, 0.7, 0.325, 0, 0, k), F(0.03, 0.75, 0.03, hex('#e0a24a'), k * 0.9, 0.42, 0.325)]),
+    // the balcony, dripping with geraniums
+    B(1.96, 0.05, 0.2, UMBER, 0, 0.83, 0.39), F(1.96, 0.035, 0.035, UMBER, 0, 1.06, 0.47), Array.from({ length: 13 }, (_, i) => F(0.1, 0.19, 0.02, i % 2 ? wood : mix(wood, WHITE, 0.14), (i - 6) * 0.15, 0.95, 0.47)), geraniums(1.8, 0, 1.06, 0.5), [1, -1].map(k => shuttered(k * 0.5, 1.2, 0.32, shut, 0.2, 0.22)), O(0.05, 0.05, 0.02, GERANIUM, 0, 1.47, 0.325), CR(0.09, 0.09, 0.03, white, 0, 1.47, 0.315, Math.PI / 2),
+    B(0.2, 0.34, 0.2, wall, 0.5, 1.78, -0.2), B(0.26, 0.05, 0.26, TILE, 0.5, 1.96, -0.2), tone === 1 ? goat(-0.35, 1.6, 0.05) : []];
+}
+// Black beams, crooked signs and a steep red roof.
+function fachwerk(tone) {
+  const wall = [hex('#fff3d9'), hex('#f6c9a0'), hex('#cfe0c3')][tone], beam = hex('#6b3f28'), shut = [hex('#c23c3c'), LODEN, hex('#3a6fae')][tone], h = 1.35, front = 0.35;
+  const bar = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return F(l, 0.055, 0.03, beam, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, front + 0.01, 0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])); };
+  return [F(1.8, h, 0.72, wall, 0, h / 2, 0), F(1.84, 0.12, 0.76, STONE, 0, 0.06, 0), [0.14, 0.72, 1.32].map(y => [F(1.84, 0.06, 0.03, beam, 0, y, front + 0.01), F(0.03, 0.06, 0.74, beam, 0.9, y, 0), F(0.03, 0.06, 0.74, beam, -0.9, y, 0)]), [-0.89, -0.3, 0.3, 0.89].map(x => F(0.06, h, 0.03, beam, x, h / 2, front + 0.01)), bar([-0.86, 0.75], [-0.33, 1.3]), bar([0.86, 0.75], [0.33, 1.3]), bar([-0.27, 0.16], [0.27, 0.7]), bar([0.27, 0.16], [-0.27, 0.7]), [1, -1].map(k => [F(0.03, h, 0.06, beam, k * 0.9, h / 2, 0), F(0.03, h, 0.06, beam, k * 0.9, h / 2, -0.33)]),
+    [1, -1].map(k => [B(2.04, 0.07, 0.88, hex('#8e3f2c'), 0, 1.74, k * 0.27, k * 0.92), Array.from({ length: 6 }, (_, j) => Array.from({ length: 10 }, (_, i) => F(0.195, 0.035, 0.16, mix(TILE, hex('#e58b5c'), (i * 5 + j * 3) % 7 * 0.11), (i - 4.5) * 0.2 + (j % 2) * 0.03, 1.47 + j * 0.108, k * (0.53 - j * 0.083), k * 0.98)))]), B(2.08, 0.07, 0.1, hex('#8e3f2c'), 0, 2.1, 0), [1, -1].map(k => sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.y + 0.5; v.set(k * 0.88 + v.x * 0.05, h + t * 0.7, v.z * 0.72 * (1 - t)); }, wall)),
+    // a dormer, windows, door
+    F(0.4, 0.32, 0.3, wall, 0, 1.66, 0.33), gable(0.56, 0.2, 0.4, TILE, 0, 1.81, 0.33), shuttered(0, 1.65, 0.485, shut, 0.15, 0.18), [-0.6, 0.6].map(x => [shuttered(x, 1.03, front, shut, 0.2, 0.26), geraniums(0.36, x, 0.84, 0.41)]), shuttered(0, 1.03, front, shut, 0.2, 0.26), shuttered(-0.6, 0.45, front, shut, 0.22, 0.28), F(0.32, 0.54, 0.05, shut, 0.6, 0.28, front), F(0.12, 0.14, 0.06, hex('#ffe3a3'), 0.6, 0.42, front), B(0.17, 0.4, 0.17, STONE, -0.6, 2.05, -0.15),
+    // tonight's pretzel
+    rod([0.93, 1.02, 0.36], [0.93, 1.02, 0.52], 0.012, ink), tone === 0 ? moved(pretzel(0.28), 0.93, 0.86, 0.46, Math.PI / 2, 0, 0) : [CR(0.11, 0.11, 0.03, [0, LODEN, SKYBLUE][tone], 0.93, 0.87, 0.46, Math.PI / 2), TO(0.045, 0.016, gold, 0.93, 0.87, 0.48)]];
+}
+const PRETZELS = [[-0.2, 0.36], [-0.1, 0.17], [0.05, 0.0], [0.2, -0.2], [0.36, -0.27], [0.46, -0.08], [0.36, 0.2], [0, 0.4], [-0.36, 0.2], [-0.46, -0.08], [-0.36, -0.27], [-0.2, -0.2], [-0.05, 0.0], [0.1, 0.17], [0.2, 0.36]];
+function pretzel(q) {
+  const path = new THREE.CatmullRomCurve3(PRETZELS.map(([x, z], i) => new V3(x, i === 2 ? 0.05 : i === 0 || i === 14 ? 0.07 : 0, z)));
+  return [sculpt(new THREE.TubeGeometry(path, 32, 0.078, 6), v => v.multiplyScalar(q), v => mix(PRETZEL, hex('#e2a04e'), clamp(0.35 - v.y * 5 + Math.sin(v.x * 9) * 0.15, 0, 1))), Array.from({ length: 22 }, (_, i) => { const p = path.getPoint((i + 0.5) / 22); return F(0.026 * q, 0.02 * q, 0.026 * q, WHITE, (p.x + Math.sin(i * 5) * 0.03) * q, (p.y + 0.074) * q, (p.z + Math.cos(i * 3) * 0.03) * q, 0, i); })];
+}
+function church() {
+  const wall = PLASTER[0], trim = hex('#f0c97a'), copper = hex('#4fa58c'), deep = hex('#2f7468');
+  const onion = t => t < 0.12 ? 0.42 - t * 0.6 : t < 0.62 ? 0.35 + Math.sin((t - 0.12) / 0.5 * Math.PI) * 0.24 - (t - 0.12) * 0.36 : 0.17 * ((1 - t) / 0.38) ** 1.4 + 0.02;
+  return [F(1.7, 1.25, 1.5, wall, 0.75, 0.62, 0), [1, -1].map(k => [B(1.86, 0.08, 1.12, hex('#8e3f2c'), 0.77, 1.6, k * 0.41, k * 0.76), Array.from({ length: 6 }, (_, j) => F(1.88, 0.035, 0.19, mix(TILE, hex('#e58b5c'), j % 2 * 0.35), 0.77, 1.32 + j * 0.125, k * (0.8 - j * 0.13), k * 0.82))]), sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.y + 0.5; v.set(1.58 + v.x * 0.05, 1.22 + t * 0.75, v.z * 1.5 * (1 - t)); }, wall),
+    [0.55, 1.0, 1.45].map(x => [F(0.26, 0.5, 0.04, trim, x, 0.66, 0.75), CR(0.13, 0.13, 0.04, trim, x, 0.91, 0.75, Math.PI / 2), F(0.18, 0.46, 0.06, hex('#5f8fd0'), x, 0.65, 0.75), CR(0.09, 0.09, 0.06, hex('#e2664f'), x, 0.89, 0.75, Math.PI / 2), F(0.2, 0.02, 0.07, white, x, 0.7, 0.75)]),
+    // the tower
+    F(0.9, 2.9, 0.9, wall, -0.45, 1.45, 0.25), [0.06, 1.35, 2.2, 2.9].map(y => F(1.0, 0.1, 1.0, trim, -0.45, y, 0.25)), [1, -1].map(k => F(0.08, 2.9, 0.94, trim, -0.45 + k * 0.43, 1.45, 0.25)), CR(0.28, 0.28, 0.05, gold, -0.45, 2.55, 0.71, Math.PI / 2), CR(0.24, 0.24, 0.07, white, -0.45, 2.55, 0.71, Math.PI / 2), Array.from({ length: 12 }, (_, i) => F(0.02, 0.045, 0.02, ink, -0.45 + Math.sin(i * Math.PI / 6) * 0.19, 2.55 + Math.cos(i * Math.PI / 6) * 0.19, 0.75, 0, 0, -i * Math.PI / 6)), F(0.025, 0.17, 0.02, ink, -0.45, 2.62, 0.76), F(0.12, 0.025, 0.02, ink, -0.4, 2.55, 0.76),
+    F(0.3, 0.5, 0.04, UMBER, -0.45, 1.78, 0.71), O(0.1, 0.12, 0.05, gold, -0.45, 1.8, 0.74), F(0.44, 0.72, 0.04, trim, -0.45, 0.42, 0.71), F(0.34, 0.62, 0.06, hex('#7a4a2c'), -0.45, 0.38, 0.71), CR(0.17, 0.17, 0.06, hex('#7a4a2c'), -0.45, 0.69, 0.71, Math.PI / 2),
+    // an onion, in copper, with a golden hen on top to tell the wind
+    sculpt(new THREE.CylinderGeometry(1, 1, 1, 16, 18), v => { const t = v.y + 0.5, a = Math.atan2(v.z, v.x), q = onion(t) * 1.35 * Math.min(1, Math.hypot(v.x, v.z)); v.set(-0.45 + Math.cos(a) * q, 2.95 + t * 1.45, 0.25 + Math.sin(a) * q); }, v => mix(copper, deep, clamp(Math.sin(Math.atan2(v.z, v.x) * 8) * 0.4 + 0.2 - v.y * 0.3, 0, 1))), CY(0.018, 0.018, 0.4, gold, -0.45, 4.5, 0.25), O(0.05, 0.05, 0.05, gold, -0.45, 4.45, 0.25), O(0.13, 0.085, 0.03, gold, -0.45, 4.74, 0.25), O(0.05, 0.06, 0.028, gold, -0.33, 4.83, 0.25), CO(0.02, 0.06, gold, -0.26, 4.83, 0.25, 0, 0, -Math.PI / 2), [0.5, 0.9, 1.3].map(a => again(Q(0.035, 0.17, gold, gold, 0, 0, 0, 0, 0, a), -0.55, 4.75, 0.25))];
+}
+// A cuckoo clock the size of a house. The door, the bird and the pendulum are kept apart so they can move.
+function clockhouse() {
+  const wood = hex('#8a5230'), dark = hex('#55301c'), leafy = hex('#4f8f4a');
+  return [F(2.0, 2.3, 1.1, wood, 0, 1.75, 0), Array.from({ length: 8 }, (_, i) => F(0.02, 2.3, 0.02, dark, (i - 3.5) * 0.27, 1.75, 0.555)), F(2.2, 0.14, 1.25, dark, 0, 0.6, 0), gable(2.02, 0.9, 1.1, wood, 0, 2.9, 0), [1, -1].map(k => [B(1.62, 0.12, 1.5, dark, k * 0.6, 3.36, 0.02, 0, 0, -k * 0.73), Array.from({ length: 6 }, (_, i) => F(0.27, 0.05, 1.54, mix(LODEN, hex('#6fb15f'), i % 2 * 0.4), k * (0.1 + i * 0.2), 3.86 - i * 0.178, 0.02, 0, 0, -k * 0.78)), F(0.2, 0.62, 0.9, STONE, k * 0.8, 0.3, 0),
+      // carved leaves climbing the front
+      Array.from({ length: 7 }, (_, i) => O(0.17, 0.075, 0.05, mix(leafy, PETAL, i % 3 * 0.16), k * (1.0 + (i % 2) * 0.05), 0.95 + i * 0.3, 0.57, 0, 0, k * (i % 2 ? 0.9 : -0.3)))]), F(1.6, 0.6, 0.7, UMBER, 0, 0.3, -0.05),
+    // face
+    CR(0.62, 0.62, 0.08, dark, 0, 1.6, 0.57, Math.PI / 2), CR(0.54, 0.54, 0.1, hex('#fff4da'), 0, 1.6, 0.57, Math.PI / 2), Array.from({ length: 12 }, (_, i) => F(0.05, i % 3 ? 0.07 : 0.13, 0.03, dark, Math.sin(i * Math.PI / 6) * 0.44, 1.6 + Math.cos(i * Math.PI / 6) * 0.44, 0.63, 0, 0, -i * Math.PI / 6)), F(0.045, 0.36, 0.03, GERANIUM, 0.06, 1.75, 0.65, 0, 0, -0.4), F(0.05, 0.25, 0.03, GERANIUM, -0.1, 1.55, 0.65, 0, 0, 1.2), O(0.05, 0.05, 0.03, gold, 0, 1.6, 0.66),
+    // where the bird lives
+    F(0.68, 0.72, 0.06, dark, 0, 2.74, 0.55), F(0.56, 0.6, 0.08, hex('#2a1a14'), 0, 2.74, 0.55), geraniums(0.9, 0, 2.33, 0.62), B(0.8, 0.06, 0.36, dark, 0, 2.38, 0.66), geraniums(1.9, 0, 0.75, 0.63), O(0.2, 0.2, 0.07, hex('#4f8f4a'), 0, 3.42, 0.57), [-0.4, 0, 0.4].map(a => daisy(0.11, 7, white, PETAL, Math.sin(a) * 0.24, 3.42 + Math.cos(a) * 0.06, 0.66)),
+    // fir-cone weights
+    [-0.42, 0.42].map((x, i) => [CY(0.012, 0.012, 0.55 + i * 0.12, gold, x, 0.35 - i * 0.06, 0.7), O(0.09, 0.17, 0.09, UMBER, x, 0.2 - i * 0.04, 0.7)])];
+}
+const maypole = () => [CR(0.42, 0.5, 0.14, STONE, 0, 0.07, 0), sculpt(new THREE.CylinderGeometry(0.055, 0.085, 5.4, 12, 48), v => v, v => Math.sin(v.y * 7 + Math.atan2(v.z, v.x)) > 0 ? white : SKYBLUE, 0, 2.75, 0), [[4.6, 0.34], [3.9, 0.46], [3.1, 0.58]].map(([y, r]) => [place(new THREE.TorusGeometry(r, 0.06, 7, 26), LODEN, 0, y, 0, Math.PI / 2), Array.from({ length: 12 }, (_, i) => S(0.05, 0.05, 0.05, [GERANIUM, white, PETAL][i % 3], Math.cos(i * 0.524) * r, y + 0.05, Math.sin(i * 0.524) * r)), [0, 1, 2, 3].map(i => [rod([Math.cos(i * 1.57) * r, y, Math.sin(i * 1.57) * r], [0, y + 0.42, 0], 0.01, white), F(0.05, 0.36, 0.012, [SKYBLUE, white][i % 2], Math.cos(i * 1.57 + 0.5) * r, y - 0.2, Math.sin(i * 1.57 + 0.5) * r, 0, i)])]), O(0.12, 0.14, 0.12, gold, 0, 5.55, 0), spruce(0.4, 0.5, 3).flat(9).map(part => again(part, 0, 5.5, 0)), [1.7, 2.3].map((y, i) => [1, -1].map(k => [rod([0, y, 0], [k * 0.5, y, 0], 0.018, UMBER), B(0.26, 0.24, 0.04, i ? PETAL : white, k * 0.42, y - 0.15, 0), i ? S(0.08, 0.06, 0.02, GERANIUM, k * 0.42, y - 0.15, 0.03) : moved(pretzel(0.2), k * 0.42, y - 0.15, 0.03, Math.PI / 2)]))];
+const alpPeak = n => () => { const h = [5.6, 7.0, 4.8][n], r = [3.4, 3.8, 3.3][n]; return [sculpt(new THREE.ConeGeometry(1, 1, 26, 12, true), v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x), q = t * r * (1 + 0.18 * Math.sin(a * 4 + n * 2) + 0.1 * Math.sin(a * 9 + t * 7)); v.set(Math.cos(a) * q, (1 - t) * h + Math.sin(a * 5 + t * 9) * 0.12, Math.sin(a) * q * 0.6); }, v => { const t = 0.5 - v.y, a = Math.atan2(v.z, v.x), w = Math.sin(a * 9 + t * 7) * 0.08; return t + w < 0.2 ? SNOW : t + w > 0.62 ? mix(hex('#5d9c56'), hex('#7fc25c'), clamp(t + w, 0, 1)) : mix(hex('#8c93a8'), hex('#b9bccb'), clamp(0.5 + Math.sin(a * 9 + t * 7) * 0.5, 0, 1)); })]; };
+
+// ---- Alpine traffic
+const HAFLINGER = hex('#c98a4e'), FLAX = hex('#f6e7c2');
+function postbus() {
+  const coat = hex('#ffc81f'), dark = hex('#d99a0c'), chrome = mix(steel, WHITE, 0.45), lamp = c('yellow', 0.6);
+  return [B(2.7, 0.14, 0.62, ink, 0, 0.28, 0), pill(2.6, 0.86, 0.84, coat, -0.12, 0.78, 0), pill(0.66, 0.5, 0.66, coat, 1.12, 0.58, 0), pill(2.4, 0.2, 0.78, white, -0.18, 1.22, 0), F(2.4, 0.035, 0.86, hex('#26324a'), -0.12, 0.64, 0),
+    [1, -1].map(k => [[-1.02, -0.52, -0.02, 0.48].map((x, i) => [pill(0.44, 0.34, 0.06, white, x, 0.95, k * 0.4), pill(0.38, 0.28, 0.08, glass, x, 0.95, k * 0.402), i !== 1 ? passenger(x, 0.93, k * 0.445, i + (k > 0 ? 1 : 3)) : []]), pill(0.24, 0.32, 0.06, glass, 0.86, 0.95, k * 0.38), O(0.09, 0.16, 0.12, coat, 1.2, 0.42, k * 0.32),
+      // the post horn
+      place(new THREE.TorusGeometry(0.085, 0.02, 6, 18), ink, -0.2, 0.52, k * 0.43), bend(0.018, 0.045, (p, t) => p.set(-0.2 + t * 0.2, 0.44 - t * 0.02, k * 0.43), new V3(0, 0, 1), ink, ink), [0.92, -0.86].map(x => arch(x, 0.26, k * 0.36, 0.3, 0.17, dark)), O(0.035, 0.08, 0.08, chrome, 1.4, 0.64, k * 0.24), O(0.03, 0.06, 0.06, lamp, 1.425, 0.64, k * 0.24), O(0.02, 0.05, 0.05, red, -1.42, 0.55, k * 0.3)]),
+    pill(0.06, 0.34, 0.62, glass, 1.06, 0.98, 0), pill(0.06, 0.3, 0.26, chrome, 1.44, 0.6, 0), [-1, 0, 1].map(i => F(0.02, 0.22, 0.02, ink, 1.475, 0.6, i * 0.06)), [1.46, -1.44].map(x => pill(0.07, 0.09, 0.78, chrome, x, 0.34, 0)),
+    // luggage: a trunk, a rucksack, an alphorn that would not fit inside
+    rod([-1.2, 1.4, 0.3], [0.7, 1.4, 0.3], 0.014, chrome), rod([-1.2, 1.4, -0.3], [0.7, 1.4, -0.3], 0.014, chrome), B(0.44, 0.2, 0.34, hex('#a4532f'), -0.85, 1.42, -0.08), F(0.05, 0.21, 0.35, hex('#e8c48a'), -0.85, 1.42, -0.08), B(0.34, 0.24, 0.28, LODEN, -0.35, 1.43, -0.12), B(0.36, 0.14, 0.26, hex('#c23c3c'), 0.15, 1.4, -0.12), bend(0.02, 0.055, (p, t) => p.set(-1.15 + t * 1.9, 1.4 + Math.max(0, t - 0.8) ** 2 * 5, 0.2), new V3(0, 0, 1), TIMBER, hex('#d6a064'))];
+}
+const cartWheel = (r, wide) => () => [place(new THREE.TorusGeometry(r * 0.88, r * 0.12, 6, 20).scale(1, 1, wide / (r * 0.24)), UMBER), [0, 1, 2, 3].map(i => F(0.04, r * 1.7, 0.035, hex('#c98a4b'), 0, 0, 0, 0, 0, i * Math.PI / 4)), CR(r * 0.2, r * 0.2, wide * 1.3, GERANIUM, 0, 0, 0, Math.PI / 2)];
+function barrelWagon() {
+  const oak = hex('#c08548'), plank = hex('#a86c3c'), across = new V3(0, 0, 1);
+  const keg = (x, y, z, r = 0.2, l = 0.62) => [sculpt(new THREE.CylinderGeometry(1, 1, 1, 14, 6), v => { const k = r * (1 - v.y * v.y * 0.6); v.set(x + v.x * k, y + v.z * k, z + v.y * l); }, v => mix(oak, plank, Math.sin(Math.atan2(v.z, v.x) * 7) > 0 ? 0.45 : 0)), [-0.3, 0.3].map(q => place(new THREE.TorusGeometry(r * (1.0 - q * q * 0.6), 0.011, 4, 16), steel, x, y, z + q * l)), O(0.03, 0.03, 0.03, UMBER, x, y, z + l * 0.51)];
+  return [
+    // a horse, blond and proud of it
+    spine([[0.42, 0.78, 0.12, 0.1], [0.55, 0.8, 0.22, 0.2], [0.85, 0.78, 0.22, 0.21], [1.1, 0.84, 0.21, 0.18], [1.24, 1.02, 0.15, 0.12], [1.34, 1.2, 0.11, 0.09]], (t, up) => mix(mix(HAFLINGER, FLAX, 0.25), HAFLINGER, clamp(up + 0.6, 0, 1)), 24), O(0.12, 0.115, 0.095, HAFLINGER, 1.38, 1.24, 0), bend(0.095, 0.07, (p, t) => p.set(1.4 + t * 0.19, 1.24 - t * 0.17, 0), across, HAFLINGER, hex('#ecd2b4')), F(0.03, 0.16, 0.05, white, 1.52, 1.24, 0, 0, 0, 0.8),
+    [1, -1].map(k => [CO(0.035, 0.11, HAFLINGER, 1.33, 1.39, k * 0.06), O(0.018, 0.022, 0.014, ink, 1.46, 1.28, k * 0.085), O(0.012, 0.014, 0.01, ink, 1.6, 1.1, k * 0.045)]), [0, 1, 2, 3, 4].map(i => again(Q(0.06, 0.24, FLAX, white, 0, 0, 0, 0, 0, 2.3), 1.32 - i * 0.075, 1.36 - i * 0.09, 0.02)), again(Q(0.05, 0.16, FLAX, white, 0, 0, 0, 0, 0, -2.2), 1.38, 1.36, 0), bend(0.05, 0.08, (p, t) => p.set(0.42 - Math.sin(t * 2.4) * 0.13, 0.88 - t * 0.42, 0), across, FLAX, white),
+    place(new THREE.TorusGeometry(0.2, 0.045, 7, 18), hex('#b8323a'), 1.1, 0.88, 0, 0, Math.PI / 2, 0).geometry ? [place(new THREE.TorusGeometry(0.2, 0.045, 7, 18).scale(0.9, 1.15, 1), hex('#b8323a'), 1.12, 0.88, 0, 0, Math.PI / 2, 0)] : [], [0, 1, 2, 3, 4].map(i => S(0.045, 0.045, 0.045, [GERANIUM, white, PETAL][i % 3], 1.13, 1.12 - Math.abs(i - 2) * 0.035, (i - 2) * 0.075)), O(0.045, 0.05, 0.045, gold, 1.2, 0.66, 0), [1, -1].map(k => rod([1.1, 0.8, k * 0.2], [0.05, 0.52, k * 0.27], 0.02, UMBER)),
+    // the wagon: apple juice for the festival
+    B(1.66, 0.08, 0.66, plank, -0.72, 0.5, 0), [1, -1].map(k => [B(1.66, 0.12, 0.05, hex('#3a6fae'), -0.72, 0.6, k * 0.33), Array.from({ length: 6 }, (_, i) => F(0.12, 0.08, 0.055, white, -1.4 + i * 0.27, 0.6, k * 0.334, 0, 0, Math.PI / 4))]), [-1.25, -0.83, -0.41].map(x => keg(x, 0.75, 0)), [-1.04, -0.62].map(x => keg(x, 1.09, 0)), [-1.45, -1.05, -0.65, -0.25].map((x, i) => [1, -1].map(k => [S(0.06, 0.06, 0.05, LEAFY, x, 0.68, k * 0.37), S(0.04, 0.04, 0.04, i % 2 ? white : GERANIUM, x + 0.03, 0.72, k * 0.39)])),
+    B(0.2, 0.06, 0.6, plank, 0.0, 0.76, 0), B(0.06, 0.26, 0.6, plank, 0.02, 0.62, 0), moved(pig(0, 0, 0), 0.0, 0.98, 0)];
+}
+const horseLeg = () => [rod([0, 0.04, 0], [0.02, -0.32, 0], 0.055, HAFLINGER), O(0.075, 0.12, 0.07, HAFLINGER, 0, 0, 0), rod([0.02, -0.3, 0], [0, -0.52, 0], 0.045, FLAX), O(0.08, 0.08, 0.075, white, 0.0, -0.5, 0), CR(0.055, 0.07, 0.07, ink, 0.01, -0.6, 0)];
+// One slice short, with the culprit still aboard.
+function cheeseWheel() {
+  const rind = hex('#f2a92c'), paste = hex('#ffdf73'), hole = hex('#e2ae3c'), a0 = 0.95, r = 0.62, w = 0.5, fur = hex('#a9a6ae');
+  const face = z => Array.from({ length: 13 }, (_, i) => { const a = a0 / 2 + 0.35 + i / 13 * (Math.PI * 2 - a0 - 0.6), q = 0.2 + (i * 5 % 4) * 0.095; return CR(0.035 + (i * 3 % 4) * 0.014, 0.03, 0.012, hole, Math.cos(a) * q, Math.sin(a) * q, z, Math.PI / 2); });
+  return [again(place(new THREE.CylinderGeometry(r, r, w, 34, 1, false, Math.PI / 2 + a0 / 2, Math.PI * 2 - a0), paste), 0, 0, 0, Math.PI / 2), sculpt(new THREE.CylinderGeometry(r + 0.015, r + 0.015, w - 0.06, 34, 1, true, Math.PI / 2 + a0 / 2, Math.PI * 2 - a0), v => v.set(v.x, -v.z, v.y), rind), [1, -1].map(k => again(F(r, 0.012, w, mix(paste, WHITE, 0.2), r / 2, 0, 0), 0, 0, 0, 0, 0, k * a0 / 2)), [1, -1].map(k => [0.2, 0.4].map((q, i) => again(CR(0.045, 0.045, 0.02, hole, q, 0, i * 0.2 - 0.1), 0, 0, 0, 0, 0, k * a0 / 2))), face(w / 2 + 0.002), face(-w / 2 - 0.002),
+    // the mouse
+    moved([O(0.12, 0.09, 0.085, fur, 0, 0.08, 0), O(0.075, 0.065, 0.065, fur, 0.12, 0.13, 0), O(0.016, 0.016, 0.016, hex('#ff8fa8'), 0.195, 0.125, 0), [1, -1].map(k => [O(0.02, 0.055, 0.055, fur, 0.085, 0.21, k * 0.06), O(0.012, 0.035, 0.035, hex('#ffb3c0'), 0.1, 0.21, k * 0.06), S(0.012, 0.014, 0.012, ink, 0.165, 0.155, k * 0.035)]), bend(0.014, 0.006, (p, t) => p.set(-0.11 - t * 0.14, 0.05 + Math.sin(t * 5) * 0.04, 0), new V3(0, 0, 1), hex('#ff9fb0'), hex('#ff9fb0'))], 0.34, -0.03, 0)];
+}
+// Three geese, one tune, no brakes.
+function gooseBand() {
+  const gooseAt = (x, tone, kit) => moved([O(0.2, 0.22, 0.18, white, 0, 0.45, 0), O(0.205, 0.13, 0.187, LEATHER, 0, 0.36, 0), CO(0.09, 0.2, white, -0.21, 0.47, 0, 0, 0, 1.1), bend(0.085, 0.065, (p, t) => p.set(0.08 + t * 0.05, 0.6 + t * 0.32, 0), new V3(0, 0, 1), white, white), O(0.1, 0.095, 0.09, white, 0.14, 0.97, 0), CO(0.05, 0.15, orange, 0.27, 0.95, 0, 0, 0, -Math.PI / 2), [1, -1].map(k => [F(0.035, 0.24, 0.02, LEATHER, 0.12, 0.53, k * 0.13, 0, 0, 0.25), S(0.014, 0.018, 0.01, ink, 0.2, 1.0, k * 0.07), O(0.13, 0.06, 0.035, white, 0.06, 0.52, k * 0.19, 0, k * -0.4, 0.1)]), CR(0.13, 0.135, 0.02, tone, 0.12, 1.04, 0), CR(0.07, 0.095, 0.1, tone, 0.12, 1.09, 0), CR(0.096, 0.098, 0.025, gold, 0.12, 1.06, 0), again(Q(0.025, 0.16, white, GERANIUM, 0, 0, 0, 0, 0, 0.4), 0.05, 1.08, 0.06), kit], x, 0, 0);
+  const brass = hex('#f3bf3a');
+  return [
+    gooseAt(0.72, LODEN, [CR(0.21, 0.21, 0.2, hex('#d8392f'), 0.3, 0.5, 0, 0, 0, Math.PI / 2), [0.2, 0.4].map(x => [place(new THREE.TorusGeometry(0.21, 0.018, 5, 20), white, x, 0.5, 0, 0, Math.PI / 2)]), CR(0.195, 0.195, 0.215, hex('#fff4da'), 0.3, 0.5, 0, 0, 0, Math.PI / 2), [1, -1].map(k => [rod([0.12, 0.6, k * 0.24], [0.4, 0.62, k * 0.2], 0.012, UMBER), S(0.035, 0.035, 0.035, white, 0.41, 0.62, k * 0.2)])]),
+    gooseAt(0.0, hex('#3a6fae'), [Array.from({ length: 9 }, (_, i) => F(0.13, 0.22, 0.03, i % 2 ? hex('#b8323a') : hex('#f7e2d0'), 0.26, 0.52, (i - 4) * 0.034)), [1, -1].map(k => [B(0.15, 0.25, 0.09, hex('#b8323a'), 0.26, 0.52, k * 0.19), F(0.02, 0.18, 0.05, white, 0.34, 0.52, k * 0.19)])]),
+    gooseAt(-0.74, hex('#b8323a'), [place(new THREE.TorusGeometry(0.16, 0.045, 7, 18), brass, 0.18, 0.55, 0.13), bend(0.05, 0.07, (p, t) => p.set(0.12 - t * 0.12, 0.62 + t * 0.55, 0.17), new V3(0, 0, 1), brass, brass), sculpt(new THREE.CylinderGeometry(0.26, 0.07, 0.26, 18, 4, true), v => { const t = v.y / 0.26 + 0.5; v.x *= 0.7 + t * t * 0.5; v.z *= 0.7 + t * t * 0.5; }, v => mix(brass, WHITE, clamp(v.y * 2, 0, 0.4)), -0.02, 1.26, 0.17), CR(0.2, 0.08, 0.02, hex('#a87414'), -0.02, 1.3, 0.17), rod([0.18, 0.7, 0.12], [0.3, 0.92, 0.02], 0.018, brass)])];
+}
+const gooseLeg = () => [CY(0.022, 0.022, 0.2, orange, 0, -0.1, 0), CR(0.035, 0.03, 0.09, white, 0, -0.07, 0), O(0.075, 0.018, 0.05, orange, 0.04, -0.2, 0)];
+function mountainTrain() {
+  const coat = hex('#d63a33'), dark = hex('#9c2424'), cream = hex('#fff2d8'), roof = hex('#c9cfd4'), lamp = c('yellow', 0.6);
+  return [[0, 1, 2, 3].map(k => { const x = k * 4.8 - 7.2; return [pill(4.6, 1.12, 0.88, coat, x, 0.86, 0), pill(4.5, 0.18, 0.76, roof, x, 1.4, 0), B(4.3, 0.2, 0.6, ink, x, 0.24, 0), [1, -1].map(s => [F(4.2, 0.05, 0.02, cream, x, 0.62, s * 0.437), F(4.2, 0.03, 0.02, dark, x, 0.42, s * 0.437), [-1.7, -1.02, -0.34, 0.34, 1.02, 1.7].map((q, i) => [pill(0.56, 0.44, 0.05, cream, x + q, 0.97, s * 0.415), pill(0.48, 0.36, 0.07, glass, x + q, 0.97, s * 0.415), (i + k) % 3 ? passenger(x + q, 0.94, s * 0.455, i + k * 2 + (s > 0 ? 1 : 3)) : []]), O(0.09, 0.09, 0.02, white, x + 2.1, 0.56, s * 0.43)]), [-1.7, 1.7].map(q => [0.36, -0.36].map(w => [-0.24, 0.24].map(o => CR(0.17, 0.17, 0.08, ink, x + q + o, 0.19, w, Math.PI / 2)))), geraniums(1.2, x - 1.1, 1.49, 0), k < 3 ? B(0.3, 0.8, 0.5, ink, x + 2.4, 0.8, 0) : []]; }),
+    pill(0.08, 0.42, 0.66, glass, 9.46, 1.05, 0), F(0.06, 0.42, 0.05, coat, 9.5, 1.05, 0), F(0.04, 0.1, 0.66, cream, 9.5, 0.66, 0), [0.26, -0.26, 0].map((z, i) => O(0.03, 0.075, 0.075, lamp, 9.5, i === 2 ? 1.36 : 0.5, z)), B(0.2, 0.14, 0.7, ink, 9.45, 0.3, 0)];
+}
+// Down from the high pasture in her best flowers, with a bell the size of a bucket.
+function almcow() {
+  const coat = hex('#b58a63'), pale = hex('#ead6bb'), dark = hex('#6f4d36'), strap = hex('#b8323a');
+  return [sculpt(new THREE.SphereGeometry(1, 16, 10), v => { const k = (Math.abs(v.x) ** 2.8 + Math.abs(v.y) ** 2.8 + Math.abs(v.z) ** 2.8) ** (-1 / 2.8); v.set(-0.08 + v.x * k * 0.54, 0.74 + v.y * k * 0.27, v.z * k * 0.25); }, v => mix(mix(coat, dark, clamp(-v.x * 0.35 + v.z * v.z * 0.2, 0, 0.5)), pale, clamp(-v.y * 1.4 - 0.2, 0, 0.9))), O(0.2, 0.2, 0.17, coat, 0.44, 0.9, 0, 0, 0, 0.5), O(0.2, 0.16, 0.15, coat, 0.66, 1.03, 0, 0, 0, -0.35), O(0.12, 0.1, 0.125, pale, 0.81, 0.96, 0), [1, -1].map(k => [O(0.022, 0.025, 0.02, dark, 0.915, 0.98, k * 0.055), O(0.035, 0.045, 0.028, white, 0.74, 1.1, k * 0.115), O(0.02, 0.03, 0.016, ink, 0.76, 1.1, k * 0.132), O(0.05, 0.035, 0.11, coat, 0.58, 1.08, k * 0.22, 0, 0, k * 0.1), O(0.03, 0.02, 0.08, hex('#f0b7a8'), 0.6, 1.075, k * 0.225), bend(0.035, 0.01, (p, t) => p.set(0.6 + t * 0.03, 1.16 + t * t * 0.2, k * (0.08 + Math.sin(t * 2) * 0.13)), new V3(1, 0, 0), bone, dark)]),
+    // the crown
+    billow(0.17, 0.7, LEAFY, SPRING, 0.62, 1.22, 0), Array.from({ length: 9 }, (_, i) => S(0.055, 0.055, 0.055, [GERANIUM, white, PETAL, SKYBLUE][i % 4], 0.62 + Math.cos(i * 0.7) * 0.15, 1.27 + (i % 2) * 0.03, Math.sin(i * 0.7) * 0.16)), spruce(0.34, 0.32, 2).flat(9).map(p => again(p, 0.6, 1.22, 0)),
+    // the bell
+    place(new THREE.TorusGeometry(0.2, 0.045, 6, 18).scale(1, 1.15, 1.5), strap, 0.42, 0.84, 0, 0, Math.PI / 2, 0.35), [0, 1, 2].map(i => S(0.026, 0.026, 0.026, gold, 0.5 + i * 0.01, 0.74 - i * 0.03, 0.17 - i * 0.05)), sculpt(new THREE.CylinderGeometry(0.075, 0.15, 0.22, 14, 3), v => { v.z *= 1.1; }, v => mix(gold, hex('#a87414'), clamp(-v.y * 3, 0, 0.6)), 0.53, 0.53, 0), O(0.035, 0.04, 0.035, UMBER, 0.53, 0.41, 0), bend(0.025, 0.012, (p, t) => p.set(-0.6 - Math.sin(t * 2.5) * 0.1, 0.9 - t * 0.45, 0), new V3(0, 0, 1), coat, dark), O(0.045, 0.08, 0.045, dark, -0.66, 0.42, 0), O(0.13, 0.08, 0.12, hex('#f0b7a8'), -0.28, 0.47, 0)];
+}
+// ---- The river, and what stands about in the meadow
+function raft(len, style) {
+  const n = 5, tones = [hex('#c98f58'), hex('#b67b48'), hex('#d9a468')];
+  return [Array.from({ length: n }, (_, i) => { const l = len - (i * 3 % 4) * 0.07, z = (i - 2) * 0.172; return [CR(0.095, 0.095, l, tones[(i + style) % 3], 0, -0.085, z, 0, 0, Math.PI / 2), [1, -1].map(k => [CR(0.075, 0.075, l + 0.012, hex('#f0d09c'), 0, -0.085, z, 0, 0, Math.PI / 2), CR(0.035, 0.035, l + 0.02, hex('#d29a5c'), 0, -0.085, z, 0, 0, Math.PI / 2)][k > 0 ? 0 : 1])]; }), [-0.36, 0.36].map(q => [F(0.1, 0.035, 0.9, UMBER, q * len, 0.012, 0), [-2, -1, 0, 1, 2].map(i => F(0.13, 0.04, 0.03, hex('#efe0bd'), q * len, 0.016, i * 0.172))]), F(len * 0.96, 0.16, 0.6, UMBER, 0, -0.22, 0),
+    style === 0 ? Array.from({ length: 24 }, (_, i) => F(0.1, 0.012, 0.1, (i % 6 + Math.floor(i / 6)) % 2 ? SKYBLUE : white, (i % 6 - 2.5) * 0.1, 0.018, (Math.floor(i / 6) - 1.5) * 0.1)) : style === 1 ? [0, 1].map(i => place(new THREE.TorusGeometry(0.11 - i * 0.035, 0.022, 5, 16), hex('#efe0bd'), -len * 0.2, 0.025 + i * 0.02, 0.2, Math.PI / 2)) : [geraniums(0.5, len * 0.12, 0.04, -0.36)]];
+}
+const breadboard = () => [CR(0.47, 0.44, 0.09, hex('#e2b577'), 0, -0.075, 0), place(new THREE.TorusGeometry(0.455, 0.022, 5, 28), hex('#b98246'), 0, -0.035, 0, Math.PI / 2), [0.15, 0.3].map(q => place(new THREE.TorusGeometry(q, 0.006, 3, 24), hex('#c99557'), 0, -0.03, 0, Math.PI / 2)), CR(0.36, 0.3, 0.2, UMBER, 0, -0.2, 0), moved(pretzel(0.84), 0, -0.02, 0)];
+const blossoms = (n, spread, tones, seed = 0) => Array.from({ length: n }, (_, i) => { const a = i * 2.4 + seed, q = Math.sqrt((i + 0.5) / n) * spread, h = 0.12 + (i * 5 % 4) * 0.03; return [place(new THREE.ConeGeometry(0.014, h, 3, 1, true), SPRING, Math.cos(a) * q, h / 2, Math.sin(a) * q), again(place(new THREE.CircleGeometry(0.058, 6), tones[i % tones.length]), Math.cos(a) * q, h, Math.sin(a) * q, -0.9, 0, a), again(place(new THREE.CircleGeometry(0.022, 5), PETAL), Math.cos(a) * q, h + 0.006, Math.sin(a) * q + 0.004, -0.9, 0, a)]; });
+const ALPINE = {
+  alpfir: () => spruce(1, 1.2, 4), tallspruce: () => spruce(1.2, 2.1, 5, 1), youngspruce: () => [spruce(0.72, 0.75, 3, 2), blossoms(4, 0.4, [white, PETAL])],
+  geraniumtub: () => [CR(0.36, 0.3, 0.42, hex('#b4794a'), 0, 0.21, 0), [0.1, 0.32].map(y => place(new THREE.TorusGeometry(0.32 + y * 0.12, 0.018, 5, 24), ink, 0, y, 0, Math.PI / 2)), billow(0.36, 0.6, LEAFY, SPRING, 0, 0.5, 0), Array.from({ length: 20 }, (_, i) => { const a = i * 2.4, up = 1 - i / 22, q = Math.sqrt(1 - up * up) * 0.38; return bud(0.068, [GERANIUM, hex('#ff7f9f'), GERANIUM, white][i % 4], Math.cos(a) * q, 0.5 + up * 0.23, Math.sin(a) * q); })],
+  // hay hung on a post to dry; from behind it looks like somebody waiting for a bus
+  hayman: () => [CY(0.035, 0.04, 1.35, UMBER, 0, 0.67, 0), sculpt(new THREE.CylinderGeometry(1, 1, 1, 18, 8), v => { const t = v.y + 0.5, a = Math.atan2(v.z, v.x), q = (0.42 - t * 0.24 + Math.sin(t * 17) * 0.02) * (1 + 0.08 * Math.sin(a * 9 + t * 6)) * Math.min(1, Math.hypot(v.x, v.z)); v.set(Math.cos(a) * q, 0.12 + t * 1.05, Math.sin(a) * q); }, v => straw(0.4 + Math.sin(Math.atan2(v.z, v.x) * 13 + v.y * 9) * 0.35 + v.y * 0.4)), Array.from({ length: 16 }, (_, i) => { const a = i * 2.4; return place(new THREE.ConeGeometry(0.014, 0.22, 3), straw(0.8), Math.cos(a) * 0.36, 0.2 + i % 5 * 0.17, Math.sin(a) * 0.32, Math.sin(a) * 1.9, 0, -Math.cos(a) * 1.9); }), CR(0.2, 0.21, 0.025, LODEN, 0, 1.24, 0), CR(0.1, 0.15, 0.15, LODEN, 0, 1.32, 0), CR(0.15, 0.152, 0.035, gold, 0, 1.27, 0), again(Q(0.03, 0.22, white, GERANIUM, 0, 0, 0, 0, 0, -0.4), 0.12, 1.28, 0.06)],
+  edelrock: () => [sculpt(new THREE.DodecahedronGeometry(1, 1), v => v.set(v.x * 0.42 * (1 + 0.12 * Math.sin(v.z * 5)), 0.22 + v.y * 0.32, v.z * 0.38), v => mix(hex('#7d8496'), hex('#c3c6cf'), clamp(v.y * 0.6 + 0.5, 0, 1))), R(0.18, hex('#a3a8b5'), 0.33, 0.1, 0.2), billow(0.2, 0.4, LEAFY, SPRING, -0.05, 0.5, 0.02), [[-0.14, 0.58, 0.08], [0.05, 0.62, 0.12], [-0.02, 0.6, -0.08], [0.16, 0.55, -0.02]].map(([x, y, z], i) => [again(sculpt(new THREE.CircleGeometry(1, 14), v => { const d = Math.hypot(v.x, v.y), tip = d > 0.5 ? (Math.round(Math.atan2(v.y, v.x) / Math.PI * 7) % 2 ? 1 : 0.5) : 1; v.multiplyScalar(0.11 * tip); }, WHITE), x, y, z, -0.9), [0, 1, 2, 3].map(k => S(0.017, 0.017, 0.017, PETAL, x + Math.cos(k * 1.6) * 0.02, y + 0.018, z + Math.sin(k * 1.6) * 0.02))]), [[-0.32, 0.26], [0.06, 0.36], [0.3, 0.34]].map(([x, z]) => [CO(0.05, 0.11, hex('#2f5fd8'), x, 0.1, z, Math.PI), again(place(new THREE.CircleGeometry(0.06, 5), hex('#4a7cf0')), x, 0.16, z, -1.2)])],
+  gnome: () => [O(0.24, 0.27, 0.21, SKYBLUE, 0, 0.33, 0), CR(0.235, 0.24, 0.055, ink, 0, 0.27, 0), B(0.08, 0.07, 0.03, gold, 0, 0.27, 0.22), [1, -1].map(k => [O(0.11, 0.07, 0.15, UMBER, k * 0.11, 0.06, 0.06), O(0.075, 0.13, 0.075, SKYBLUE, k * 0.24, 0.42, 0.06, -0.5, 0, k * 0.4), O(0.05, 0.05, 0.05, hex('#f7c9a6'), k * 0.25, 0.32, 0.14), S(0.02, 0.026, 0.016, ink, k * 0.06, 0.68, 0.165), O(0.035, 0.025, 0.02, hex('#ff9d8f'), k * 0.1, 0.63, 0.15)]), O(0.17, 0.16, 0.16, hex('#f7c9a6'), 0, 0.65, 0.01), O(0.045, 0.042, 0.045, hex('#f29a80'), 0, 0.64, 0.19), sculpt(new THREE.ConeGeometry(0.17, 0.36, 12, 4), v => { v.z = v.z * 0.6 + (v.y < 0 ? 0 : 0.03); }, WHITE, 0, 0.45, 0.13, Math.PI - 0.12), sculpt(new THREE.ConeGeometry(0.2, 0.55, 16, 6), v => { const t = v.y / 0.55 + 0.5; v.x += t * t * 0.09; }, hex('#e0342f'), 0, 1.0, -0.01), place(new THREE.TorusGeometry(0.185, 0.03, 6, 20), hex('#b8262a'), 0, 0.75, 0, Math.PI / 2),
+    CR(0.05, 0.05, 0.13, GLOW, 0.3, 0.2, 0.2), [0.12, 0.28].map(y => CR(0.06, 0.06, 0.02, ink, 0.3, y, 0.2)), CR(0.06, 0.075, 0.03, hex('#e0342f'), -0.33, 0.15, 0.22), O(0.11, 0.07, 0.11, hex('#e0342f'), -0.33, 0.15, 0.22), CY(0.03, 0.04, 0.14, white, -0.33, 0.07, 0.22), [0, 1, 2, 3].map(i => S(0.02, 0.012, 0.02, white, -0.33 + Math.cos(i * 1.6) * 0.06, 0.205, 0.22 + Math.sin(i * 1.6) * 0.06))],
+  cuckoo: () => [CY(0.05, 0.06, 0.7, UMBER, 0, 0.35, -0.02), B(0.46, 0.44, 0.24, TIMBER, 0, 0.88, 0), gable(0.46, 0.22, 0.24, TIMBER, 0, 1.09, 0), [1, -1].map(k => [B(0.42, 0.05, 0.36, UMBER, k * 0.16, 1.23, 0.01, 0, 0, -k * 0.75), O(0.08, 0.035, 0.03, SPRING, k * 0.22, 0.72, 0.13, 0, 0, k * 0.6), CY(0.006, 0.006, 0.26, gold, k * 0.1, 0.55, 0.1), O(0.03, 0.06, 0.03, UMBER, k * 0.1, 0.42 - k * 0.04, 0.1)]), CR(0.15, 0.15, 0.03, UMBER, 0, 0.84, 0.125, Math.PI / 2), CR(0.12, 0.12, 0.04, white, 0, 0.84, 0.125, Math.PI / 2), F(0.015, 0.09, 0.01, ink, 0, 0.87, 0.15), F(0.06, 0.015, 0.01, ink, 0.025, 0.84, 0.15), F(0.13, 0.13, 0.03, ink, 0, 1.1, 0.12), O(0.05, 0.045, 0.06, PETAL, 0, 1.09, 0.18), O(0.035, 0.035, 0.035, PETAL, 0, 1.13, 0.22), CO(0.014, 0.04, orange, 0, 1.125, 0.265, Math.PI / 2), blossoms(6, 0.32, [white, hex('#6f8df5'), GERANIUM])],
+  alphorn: () => [bend(0.025, 0.06, (p, t) => p.set(-0.42 + t * 0.7, 1.02 - t * 0.86 + Math.max(0, t - 0.72) ** 2 * 1.6, 0.05), new V3(0, 0, 1), hex('#d6a064'), hex('#c08548')), bend(0.06, 0.115, (p, t) => p.set(0.27 + t * 0.16, 0.26 + t * t * 0.24, 0.05), new V3(0, 0, 1), hex('#c08548'), hex('#e0b070')), O(0.1, 0.02, 0.1, UMBER, 0.43, 0.5, 0.05, 0, 0, -0.35), [0.25, 0.5].map(t => again(TO(0.045 + t * 0.03, 0.014, hex('#efe0bd')), -0.42 + t * 0.7, 1.02 - t * 0.86, 0.05, 0, Math.PI / 2 - 0.7, 0)), CY(0.03, 0.03, 0.05, UMBER, -0.44, 1.05, 0.05, 0, 0, 0.7), rod([-0.2, 0, -0.12], [-0.12, 0.66, 0.05], 0.022, UMBER), rod([-0.2, 0, 0.2], [-0.12, 0.66, 0.05], 0.022, UMBER), [0.0, 0.14, 0.28].map((q, i) => S(0.05, 0.05, 0.05, [GERANIUM, white, PETAL][i], -0.02 + q, 0.55 - q * 1.1, 0.12)), blossoms(7, 0.42, [white, hex('#6f8df5')], 1)],
+  churns: () => [[[-0.18, 0.02, 1], [0.2, -0.06, 0.88]].map(([x, z, q]) => [CR(0.17 * q, 0.18 * q, 0.42 * q, mix(steel, WHITE, 0.3), x, 0.21 * q, z), CR(0.09 * q, 0.165 * q, 0.13 * q, mix(steel, WHITE, 0.45), x, 0.48 * q, z), CR(0.1 * q, 0.1 * q, 0.1 * q, steel, x, 0.58 * q, z), CR(0.125 * q, 0.125 * q, 0.035, mix(steel, WHITE, 0.5), x, 0.65 * q, z), [0.08, 0.36].map(y => place(new THREE.TorusGeometry(0.18 * q, 0.012, 4, 20), steel, x, y * q, z, Math.PI / 2)), Array.from({ length: 7 }, (_, i) => S(0.04, 0.04, 0.04, [GERANIUM, white, LEAFY][i % 3], x + Math.cos(i * 0.9) * 0.15 * q, 0.47 * q, z + Math.sin(i * 0.9) * 0.15 * q))]), CR(0.15, 0.15, 0.1, hex('#f2a92c'), 0.18, 0.05, 0.3), sculpt(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16, 1, false, 0.5, 5.1), v => v, hex('#ffdf73'), 0.18, 0.15, 0.3)],
+  graze: () => { const list = [almcow(), moved(PROPS.hooves(), 0.28, 0.47, 0), moved(PROPS.hooves(), -0.4, 0.47, 0)]; return moved(list, 0, 0, 0, 0, 0.4); }, grazeback: () => moved(ALPINE.graze(), 0, 0, 0, 0, 2.6), goatling: () => [goat(0, 0, 0), blossoms(6, 0.4, [white, PETAL])],
+  posy: () => blossoms(9, 0.44, [white, PETAL, hex('#6f8df5'), GERANIUM]), alpfence: () => [0.4, 0, -0.4].map(z => [CR(0.035, 0.045, 0.5, hex('#a87a52'), 0, 0.25, z), z ? [] : [0.18, 0.36].map(y => rod([0, y, 0.5], [0, y + 0.04, -0.5], 0.026, hex('#c39a6b')))]),
+  flagpole: () => [CY(0.025, 0.035, 1.9, white, 0, 0.95, 0), S(0.05, 0.05, 0.05, gold, 0, 1.93, 0), Array.from({ length: 15 }, (_, i) => { const a = i % 3, b = Math.floor(i / 3); return F(0.14, 0.14, 0.015, (a + b) % 2 ? SKYBLUE : white, 0.1 + a * 0.14, 1.78 - b * 0.14, Math.sin(b * 0.8 + a) * 0.03, 0, Math.sin(b + a) * 0.15); }), ALPINE.geraniumtub().flat(9).map(p => { p.geometry.scale(0.5, 0.5, 0.5); return p; })],
+  chalet0: () => chalet(0), chalet1: () => chalet(1), chalet2: () => chalet(2), fachwerk0: () => fachwerk(0), fachwerk1: () => fachwerk(1), fachwerk2: () => fachwerk(2), crag0: alpPeak(0), crag1: alpPeak(1), crag2: alpPeak(2), maypole, church, clockhouse, almcow,
+  alpcoop: () => [PROPS.coop(), geraniums(0.8, 0, 1.2, 0.72), [1, -1].map(k => [geraniums(0.45, k * 0.65, 0.5, 0.72), daisy(0.13, 8, white, PETAL, k * 0.62, 1.05, 0.67), F(0.16, 0.5, 0.05, SKYBLUE, k * 0.42, 0.72, 0.68)]), O(0.07, 0.07, 0.03, GERANIUM, 0, 1.78, 0.67)],
+};
+const MARMOT = () => { const coat = hex('#a87848'), pale = hex('#e6c79b'); return [O(0.13, 0.19, 0.12, coat, 0, 0.18, 0), O(0.08, 0.13, 0.09, pale, 0.06, 0.17, 0), O(0.105, 0.09, 0.09, coat, 0.04, 0.38, 0), O(0.055, 0.045, 0.055, pale, 0.12, 0.355, 0), O(0.018, 0.015, 0.02, ink, 0.17, 0.375, 0), F(0.012, 0.03, 0.03, WHITE, 0.155, 0.32, 0), O(0.12, 0.035, 0.05, hex('#7a5230'), -0.17, 0.04, 0), [1, -1].map(k => [O(0.025, 0.028, 0.02, coat, 0.0, 0.455, k * 0.065), S(0.014, 0.018, 0.012, ink, 0.11, 0.41, k * 0.055), O(0.055, 0.025, 0.025, coat, 0.1, 0.23, k * 0.05), O(0.07, 0.025, 0.035, hex('#7a5230'), 0.06, 0.02, k * 0.06)])]; };
+
+// ---- The show: the finest voice in the valley, and the hens who dance behind it
+const STAR = {
+  body: () => { const shirt = WHITE, coat = hex('#f3d9a4'); return [CR(0.62, 0.7, 0.3, hex('#c98f58'), 0, -0.15, 0), Array.from({ length: 12 }, (_, i) => { const a = i / 12 * Math.PI * 2; return [F(0.3, 0.09, 0.03, i % 2 ? SKYBLUE : white, Math.sin(a) * 0.67, -0.1, Math.cos(a) * 0.67, 0, a), S(0.06, 0.06, 0.06, [GERANIUM, PETAL, white][i % 3], Math.sin(a + 0.26) * 0.66, -0.0, Math.cos(a + 0.26) * 0.66)]; }),
+    [1, -1].map(k => [CY(0.03, 0.03, 0.2, orange, k * 0.12, 0.09, 0), CR(0.055, 0.05, 0.13, white, k * 0.12, 0.15, 0), place(new THREE.TorusGeometry(0.056, 0.012, 4, 12), LODEN, k * 0.12, 0.21, 0, Math.PI / 2), O(0.09, 0.03, 0.13, UMBER, k * 0.12, 0.02, 0.05), CR(0.12, 0.105, 0.15, LEATHER, k * 0.13, 0.27, 0)]), O(0.31, 0.33, 0.28, shirt, 0, 0.6, 0), O(0.318, 0.19, 0.288, LEATHER, 0, 0.43, 0), CR(0.29, 0.31, 0.05, UMBER, 0, 0.52, 0),
+    // embroidered braces, with an edelweiss
+    [1, -1].map(k => [bend(0.028, 0.028, (p, t) => p.set(k * (0.15 - t * 0.02), 0.5 + t * 0.36, 0.275 - t * t * 0.13), new V3(1, 0, 0), LEATHER, LEATHER), O(0.02, 0.02, 0.015, gold, k * 0.15, 0.53, 0.3)]), F(0.28, 0.06, 0.03, LEATHER, 0, 0.7, 0.285), daisy(0.05, 8, WHITE, PETAL, 0, 0.7, 0.31), O(0.16, 0.12, 0.15, GERANIUM, 0, 0.88, 0.04), Q(0.05, 0.13, GERANIUM, GERANIUM, 0, 0.86, 0.17, Math.PI - 0.25),
+    // head: comb, cheeks, and a hat with a brush in it
+    O(0.215, 0.23, 0.205, coat, 0, 1.12, 0), [1, -1].map(k => [O(0.052, 0.066, 0.035, white, k * 0.09, 1.18, 0.175), O(0.027, 0.04, 0.02, ink, k * 0.085, 1.18, 0.203), O(0.01, 0.012, 0.008, WHITE, k * 0.078, 1.197, 0.22), O(0.05, 0.016, 0.02, UMBER, k * 0.095, 1.265, 0.185, 0, 0, k * -0.25), O(0.045, 0.03, 0.03, hex('#ff9d8f'), k * 0.15, 1.08, 0.14), O(0.04, 0.075, 0.03, red, k * 0.04, 0.96, 0.2)]), CO(0.06, 0.17, orange, 0, 1.12, 0.27, Math.PI / 2 - 0.12), CR(0.3, 0.31, 0.03, LODEN, 0, 1.32, 0), CR(0.15, 0.215, 0.2, LODEN, 0, 1.42, 0), CR(0.217, 0.222, 0.05, gold, 0, 1.355, 0), [-0.3, 0, 0.3].map(a => again(Q(0.05, 0.32, UMBER, white, 0, 0, 0, 0.15, 0, a - 0.35), 0.17, 1.4, -0.03)), [1, -1].map(k => O(0.03, 0.06, 0.05, red, k * 0.02, 1.54, 0.02 * k)),
+    [-0.7, -0.35, 0, 0.35, 0.7].map((a, i) => again(Q(0.085, 0.5, [LODEN, SKYBLUE, GERANIUM][i % 3], UMBER, 0, 0, 0, -0.75, 0, a), a * 0.12, 0.62, -0.22))]; },
+  jaw: () => [CO(0.048, 0.13, mix(orange, red, 0.35), 0, 0, 0.065, Math.PI / 2 + 0.12)],
+  wing: k => () => [O(0.075, 0.09, 0.09, WHITE, k * 0.03, 0, 0), O(0.06, 0.2, 0.11, hex('#f3d9a4'), k * 0.07, -0.16, 0, 0, 0, k * 0.22), [-0.05, 0.01, 0.07].map(z => again(Q(0.04, 0.2, hex('#f3d9a4'), hex('#c98f58'), 0, 0, 0, Math.PI), k * 0.1, -0.24, z, 0, 0, k * 0.25))],
+};
+const DIRNDLS = [['#d8445c', '#ffe9ef'], ['#3f7fcf', '#fff3c9'], ['#3f8f5a', '#ffdfe6']];
+const dirndl = n => () => { const [skirt, apron] = DIRNDLS[n].map(hex), coat = [WHITE, hex('#d99a5e'), hex('#f3dcae')][n], plait = hex('#f3c14b');
+  return [[1, -1].map(k => [CY(0.022, 0.022, 0.16, orange, k * 0.09, 0.09, 0), O(0.07, 0.025, 0.1, ink, k * 0.09, 0.015, 0.04), O(0.075, 0.07, 0.075, WHITE, k * 0.22, 0.66, 0.02), O(0.045, 0.13, 0.08, coat, k * 0.28, 0.55, 0.05, -0.4, 0, k * 0.3)]), sculpt(new THREE.CylinderGeometry(0.17, 0.38, 0.32, 24, 4), v => { const a = Math.atan2(v.z, v.x), w = 1 + 0.07 * Math.sin(a * 9) * (0.5 - v.y); v.x *= w; v.z *= w; }, v => v.y < -0.1 ? white : mix(skirt, BLACK, Math.max(0, Math.sin(Math.atan2(v.z, v.x) * 9)) * 0.2), 0, 0.31, 0), sculpt(new THREE.CylinderGeometry(0.185, 0.385, 0.27, 12, 1, true, -0.55, 1.1), v => v, apron, 0, 0.325, 0.012), O(0.2, 0.2, 0.18, coat, 0, 0.6, 0), O(0.206, 0.13, 0.186, mix(skirt, BLACK, 0.35), 0, 0.53, 0), [0, 1, 2].map(i => F(0.09, 0.012, 0.012, gold, 0, 0.48 + i * 0.045, 0.186)), O(0.05, 0.028, 0.02, apron, 0.05, 0.45, 0.2, 0, 0, 0.4), O(0.05, 0.028, 0.02, apron, -0.03, 0.45, 0.2, 0, 0, -0.4),
+    O(0.165, 0.17, 0.155, coat, 0, 0.88, 0.02), CO(0.04, 0.12, orange, 0, 0.87, 0.21, Math.PI / 2), O(0.028, 0.045, 0.025, red, 0, 0.79, 0.17), [1, -1].map(k => [O(0.036, 0.048, 0.025, white, k * 0.07, 0.92, 0.145), O(0.018, 0.028, 0.014, ink, k * 0.068, 0.92, 0.165), [0, 1].map(i => rod([k * 0.09, 0.955, 0.155], [k * (0.12 + i * 0.015), 0.985 - i * 0.02, 0.16], 0.006, ink)), O(0.03, 0.02, 0.02, hex('#ff9db0'), k * 0.11, 0.855, 0.125), [0, 1, 2, 3].map(i => O(0.042, 0.045, 0.04, i % 2 ? plait : mix(plait, orange, 0.3), k * (0.165 + i * 0.012), 0.86 - i * 0.065, 0.02)), O(0.04, 0.02, 0.02, skirt, k * 0.2, 0.62, 0.03)]), Array.from({ length: 11 }, (_, i) => { const a = i / 11 * Math.PI * 2; return S(0.04, 0.036, 0.04, [GERANIUM, white, PETAL, SKYBLUE][i % 4], Math.cos(a) * 0.13, 1.02, 0.02 + Math.sin(a) * 0.125); }), CO(0.05, 0.1, red, 0, 1.07, 0.02), [-0.4, 0, 0.4].map(a => again(Q(0.06, 0.24, coat, skirt, 0, 0, 0, -0.9, 0, a), a * 0.1, 0.55, -0.13))]; };
+const NOTE = n => () => { const tone = [GERANIUM, SKYBLUE, PETAL, hex('#9b6be0')][n]; return [O(0.09, 0.065, 0.03, tone, 0, 0, 0, 0, 0, 0.35), CY(0.014, 0.014, 0.3, tone, 0.075, 0.15, 0), n % 2 ? [O(0.09, 0.065, 0.03, tone, 0.24, 0.04, 0, 0, 0, 0.35), CY(0.014, 0.014, 0.3, tone, 0.315, 0.19, 0), F(0.27, 0.05, 0.025, tone, 0.195, 0.32, 0, 0, 0, 0.17)] : O(0.03, 0.08, 0.015, tone, 0.11, 0.24, 0, 0, 0, 0.6)]; };
+const GONDOLA = () => { const coat = hex('#d63a33'); return [pill(0.95, 0.62, 0.6, coat, 0, 0, 0), pill(0.84, 0.26, 0.64, glass, 0, 0.08, 0), pill(0.98, 0.24, 0.5, glass, 0, 0.08, 0), pill(0.9, 0.08, 0.56, white, 0, 0.33, 0), [1, -1].map(k => [passenger(-0.2, 0.05, k * 0.33, 1), passenger(0.2, 0.05, k * 0.33, 3)]), F(0.96, 0.05, 0.62, white, 0, -0.12, 0), rod([0, 0.34, 0], [0, 0.95, 0], 0.025, ink), B(0.4, 0.08, 0.08, ink, 0, 0.97, 0), [1, -1].map(k => CR(0.06, 0.06, 0.04, grey, k * 0.15, 1.0, 0, Math.PI / 2))]; };
+
+let alm = null;
+function flutterBy(row) {
+  const tint = (row.i / 2 + 8) % 4, bug = row.bug = new THREE.Group(); bug.wings = [1, -1].map(k => { const w = model(`flutter${tint}${k}`, () => flutterWing(tint, k), { cast: false }); bug.add(w); return w; }); bug.home = ((row.i * 37 + 400) % 11) - 5; bug.scale.setScalar(0.85); row.group.add(bug);
+}
+function almland() {
+  for (const row of rows) {
+    const { i } = row, past = i - finishRow, before = rowAt(i - 1), after = rowAt(i + 1), outer = row.outerProps = [];
+    if (row.type !== 'grass' || past > 14) continue;             // the peaks hide the rest
+    // banks of boulders by the water, tufts along the lane
+    for (const [next, side] of [[before, 1], [after, -1]]) if (next && next.type !== 'grass' && next.type !== 'finish') { const wet = next.type === 'water';
+      row.group.add(model(`verge${side}${wet}`, () => wet ? [F(70, 0.34, 0.06, hex('#8a6a45'), 0, -0.2, side * 0.5), Array.from({ length: 58 }, (_, j) => S(0.13 + (j * 7 % 5) * 0.03, 0.065 + (j * 3 % 4) * 0.012, 0.085 + (j * 5 % 3) * 0.015, mix(hex('#98a0ab'), hex('#d5d6d8'), (j * 5 % 7) / 7), j * 0.61 - 17.4 + (j * 5 % 4) * 0.07, -0.02, side * 0.47, 0, Math.sin(j * 3) * 0.35))] : Array.from({ length: 74 }, (_, j) => [place(new THREE.ConeGeometry(0.035, 0.12 + (j * 3 % 4) * 0.025, 3), j % 2 ? SPRING : LEAFY, j * 0.47 - 17, 0.04, side * 0.47, 0, j, Math.sin(j * 3) * 0.3), j % 5 ? [] : S(0.032, 0.032, 0.032, [white, PETAL, GERANIUM, hex('#6f8df5')][j / 5 % 4], j * 0.47 - 16.9, 0.1, side * 0.47)]), { cast: false })); }
+    const wild = (from, to, s) => { for (let k = 0, x = from; x < Math.min(to, 15.6); k++, x += 0.9 + (k * 5 + i * 3 + 90) % 4 * 0.14) { const n = (k * 7 + i * 5 + (s > 0 ? 3 : 0) + 100) % 13; if (!outer.some(p => p.wide && Math.abs(p.x - s * x) < 1.6)) outer.push({ key: n < 3 ? 'alpfir' : n < 5 ? 'tallspruce' : n === 5 ? 'youngspruce' : n === 6 && (i + k) % 2 ? 'hayman' : n === 7 ? 'edelrock' : n === 8 && x > 7.6 && i % 3 === 0 ? 'graze' : n === 9 && x < 12 ? 'goatling' : n === 10 && x > 7.6 && i % 2 ? 'grazeback' : 'posy', x: s * x }); } };
+    if (i % 2 === 0 && i > 0 && past < 6) flutterBy(row);
+    if (past > 4 && past < 11) { for (const s of [1, -1]) wild(past < 6 ? 7.6 : 4.4, 17, s); if (past > 5) for (let x = -3; x < 4; x += 1.1) outer.push({ key: (Math.round(x * 3) + past + 20) % 5 ? 'posy' : (past % 2 ? 'graze' : 'goatling'), x: x + (past % 2) * 0.5 }); continue; }
+    if (past === 11) for (let k = -3; k <= 3; k++) outer.push({ key: `${k % 2 ? 'chalet' : 'fachwerk'}${(k + 6) % 3}`, x: k * 2.5, wide: true });
+    if (past > 10) { if (past === 14) for (let k = -2; k <= 2; k++) outer.push({ key: `crag${(k + 6) % 3}`, x: k * 5.6, wide: true }); for (const s of [1, -1]) wild(s > 0 ? 0 : 0.9, 17, s); continue; }
+    for (const s of [1, -1]) {
+      const n = (i * 3 + (s > 0 ? 1 : 0) + 40) % 4;
+      if (i >= 0 && past < 1 && n < 2 || i === -3) { const x = s * (8.6 + (i * 5 + 70) % 3 * 0.35), tone = (i + (s > 0 ? 1 : 0) + 9) % 3; outer.push({ key: `${n === 1 ? 'chalet' : 'fachwerk'}${tone}`, x, wide: true }); if (n === 1) (row.chimneys ??= []).push(x + 0.5); if (i % 2) outer.push({ key: `${n === 1 ? 'fachwerk' : 'chalet'}${(tone + 1) % 3}`, x: x + s * 2.45, wide: true }); }
+      if (past < 1) outer.push({ key: i % 4 === 0 ? 'flagpole' : i % 2 ? 'alpfence' : 'geraniumtub', x: s * 6.8 });
+      wild(7.45, 17, s);
+    }
+    if (i > 0 && past < 0 && i % 2 === 1) row.hares = [0, 1].map(k => ((i * 13 + k * 17) % 11) - 5).filter((x, k, all) => !row.blocked.has(x) && all.indexOf(x) === k && !row.picks.some(p => p.x === x)).map((x, k) => { const pup = model('marmot', MARMOT); Object.assign(pup, { home: x + 0.15, down: 0, k: i + k * 3 }); pup.position.set(pup.home, 0, -0.1); row.group.add(pup); return pup; });
+  }
+  // The stage, the chorus, the clock and the cable car.
+  const show = new THREE.Group(); show.position.z = -finishRow; levelRoot.add(show);
+  const star = new THREE.Group(); star.position.set(3.1, 0.42, -1.75); star.scale.setScalar(1.4); show.add(star); star.add(model('yodeller', STAR.body));
+  star.jaw = model('yodellerjaw', STAR.jaw); star.jaw.position.set(0, 1.085, 0.19); star.wings = [1, -1].map(k => { const w = model(`yodellerwing${k}`, STAR.wing(k)); w.position.set(k * 0.29, 0.78, 0.02); star.add(w); return w; }); star.add(star.jaw);
+  const hens = [-3.5, -2.5, -1.55, 1.7, 4.6, 5.6].map((x, k) => { const hen = model(`dirndl${k % 3}`, dirndl(k % 3)); hen.scale.setScalar(1.12); hen.home = x; hen.back = -1.35 - (k % 2) * 0.3; show.add(hen); return hen; });
+  const notes = Array.from({ length: 8 }, (_, k) => { const m = model(`note${k % 4}`, NOTE(k % 4), { cast: false, material: glowPaint }); m.visible = false; show.add(m); return m; });
+  const clockwork = new THREE.Group(); clockwork.position.set(6, 0, -4); show.add(clockwork);
+  const bird = model('cuckoobird', () => moved([dirndl(0)(), rod([0, 0.35, -0.7], [0, 0.35, 0], 0.03, gold)], 0, 0, 0)); bird.scale.setScalar(0.5); clockwork.add(bird);
+  const doors = [1, -1].map(k => { const d = model(`cuckoodoor${k}`, () => [F(0.28, 0.6, 0.04, hex('#8a5230'), -k * 0.14, 0, 0), O(0.05, 0.05, 0.02, GERANIUM, -k * 0.14, 0, 0.03)]); d.position.set(k * 0.28, 2.74, 0.61); clockwork.add(d); return d; });
+  const pendulum = model('pendulum', () => [F(0.04, 0.75, 0.02, gold, 0, -0.37, 0), CR(0.15, 0.15, 0.04, gold, 0, -0.78, 0, Math.PI / 2), O(0.07, 0.07, 0.03, GERANIUM, 0, -0.78, 0.02)]); pendulum.position.set(0, 1.0, 0.74); clockwork.add(pendulum);
+  show.add(Object.assign(model('cables', () => [[0.4, -0.4].map(z => rod([-18, 4.4, z], [18, 4.4, z], 0.014, ink)), [-9, 9].map(x => [CR(0.09, 0.13, 4.5, grey, x, 2.25, 0), B(0.16, 0.1, 1.2, grey, x, 4.45, 0)])]), { name: 'cables' })); show.getObjectByName('cables').position.z = -6.4;
+  const cars = [1, -1].map(k => { const car = model('gondola', GONDOLA); car.way = k; show.add(car); return car; });
+  put(rowAt(finishRow + 5), 'maypole', 1.9);
+  alm = { show, star, hens, notes, bird, doors, pendulum, cars, open: 0, said: -1 };
+}
+// ---- The yodel: jump from the chest to the top of the head and let the mountains answer -----------
+// Our own tune, sixteen steps to a line. A number starts a note, null holds it, 'b' is a cluck and '-' a breath.
+const YODEL = [7, null, 4, 7, 16, null, 12, null, 7, 12, 7, 12, 16, null, null, '-', 7, null, 5, 7, 17, null, 14, null, 7, 14, 7, 14, 17, null, null, '-',
+  11, 17, 11, 17, 19, null, 17, 14, 12, 16, 12, 16, 19, null, null, '-', 17, 14, 11, 7, 'b', 'b', 11, 14, 12, null, 'b', 'b', 'b', 'b', 12, null], ALPCHORDS = [0, 0, 7, 7, 7, 0, 7, 0];
+const YODELS = YODEL.map((note, i) => { if (typeof note !== 'number') return null; let steps = 1; while (YODEL[i + steps] === null) steps++; return { note, steps }; });
+let mountains = null, yodelStep = 0;
+function valley() {                                              // an echo, from somewhere over by the glacier
+  if (mountains?.context === _audio) return mountains;
+  const delay = _audio.createDelay(1), again = _audio.createGain(), far = _audio.createBiquadFilter(); mountains = _audio.createGain(); mountains.gain.value = 0.34;
+  delay.delayTime.value = 0.41; again.gain.value = 0.36; far.type = 'lowpass'; far.frequency.value = 1500;
+  mountains.connect(delay).connect(far).connect(_audio.destination); far.connect(again).connect(delay); return mountains;
+}
+function voice(at, freq, from, seconds, volume) {
+  const osc = _audio.createOscillator(), wobble = _audio.createOscillator(), depth = _audio.createGain(), out = _audio.createGain(), high = freq > 420, end = at + seconds;
+  osc.type = 'sawtooth'; osc.frequency.setValueAtTime(from, at); osc.frequency.exponentialRampToValueAtTime(freq, at + 0.032);          // the crack in the voice
+  wobble.frequency.value = 5.7; depth.gain.setValueAtTime(0, at); depth.gain.linearRampToValueAtTime(seconds > 0.3 ? freq * 0.014 : 0, at + Math.min(0.28, seconds)); wobble.connect(depth).connect(osc.frequency);
+  for (const [pitch, q, level] of high ? [[freq * 1.03, 2.2, 1], [Math.max(1750, freq * 2.6), 5, 0.3]] : [[480, 2.4, 1], [980, 4, 0.7], [2500, 6, 0.16]]) { const f = _audio.createBiquadFilter(), g = _audio.createGain(); f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = q; g.gain.value = level; osc.connect(f).connect(g).connect(out); }
+  out.gain.setValueAtTime(0.0001, at); out.gain.linearRampToValueAtTime(volume, at + 0.022); out.gain.setValueAtTime(volume * 0.92, Math.max(at + 0.03, end - 0.05)); out.gain.linearRampToValueAtTime(0.0001, end);
+  out.connect(_audio.destination); out.connect(valley()); for (const o of [osc, wobble]) { o.start(at); o.stop(end + 0.02); }
+}
+// One step of the oom-pah, with accordion, and the tune sung or squeezed on top.
+function alpenStep(n, at, seconds, loud, sing) {
+  const pass = Math.floor(n / 64), i = n % 64, root = world.root * 2 ** (sing && pass % 2 && loud > 0.6 ? 2 / 12 : 0), semi = k => root * 2 ** (k / 12), chord = ALPCHORDS[Math.floor(i / 8)], hit = YODELS[i];
+  if (i % 4 === 0) { tone(at, semi(chord + (i % 8 ? (chord ? -5 : 7) : 0) - 24), 0.22, 'triangle', 0.2 * loud); tone(at, semi(chord + (i % 8 ? (chord ? -5 : 7) : 0) - 12), 0.12, 'triangle', 0.05 * loud); }
+  if (i % 4 === 2) for (const k of chord ? [-1, 2, 5] : [0, 4, 7]) { tone(at, semi(k), 0.09, 'sawtooth', 0.016 * loud); tone(at, semi(k) * 1.006, 0.09, 'square', 0.008 * loud); }
+  if (hit && sing) { let j = i - 1; while (j > 0 && !YODELS[j]) j--; voice(at, semi(hit.note), semi(YODELS[j]?.note ?? 0), hit.steps * seconds * 0.97, 0.3 * loud); }
+  if (hit && (!sing || loud > 0.6)) { const v = (sing ? 0.012 : 0.032) * loud; tone(at, semi(hit.note), hit.steps * seconds + 0.05, 'triangle', v * 1.5); tone(at, semi(hit.note - 12) * 1.004, hit.steps * seconds, 'sawtooth', v * 0.5); }
+  if (YODEL[i] === 'b' && (sing || loud > 0.6)) play(`bok${(i * 3 + pass) % 5}`, 0.45 * loud, 1.12 + (i % 3) * 0.1, Math.max(0, at - _audio.currentTime));
+}
+const yodelling = () => phase === 'clear' && Boolean(world.alpine) && phaseTime > 0.7;
+function yodelMusic() {
+  const S = BEAT / 2, t = danceTime(); yodelStep = Math.max(yodelStep, Math.ceil(t / S));
+  for (; yodelStep * S < t + 0.12; yodelStep++) alpenStep(yodelStep, _audio.currentTime + yodelStep * S - t, S, 1, true);
+}
+const HOLLER = [[7, 0, 0.17], [4, 0.17, 0.17], [7, 0.34, 0.17], [16, 0.51, 0.42], [12, 0.93, 0.22], [19, 1.15, 0.8]];
+function holler() { if (audible()) HOLLER.forEach(([k, at, seconds], i) => voice(_audio.currentTime + 0.03 + at, world.root * 2 ** (k / 12), world.root * 2 ** ((HOLLER[i - 1]?.[0] ?? 4) / 12), seconds, 0.3)); }
+function almShow(dt, still) {
+  if (!alm) return;
+  const { show, star, hens, notes, bird, doors, pendulum, cars } = alm, on = yodelling(), t = on ? danceTime() : clock, b = on ? t / BEAT : clock * 1.1, sway = Math.sin(b * Math.PI), bounce = Math.abs(sway), side = Math.sin(b * Math.PI / 2);
+  show.visible = me.row > finishRow - 22; if (!show.visible) return;
+  const step = Math.floor(t / (BEAT / 2)), line = Math.floor(step / 64); let i = on ? step % 64 : 0, hit = null; if (on) { while (i > 0 && !YODELS[i] && YODEL[i] === null) i--; hit = YODELS[i]; }
+  const high = hit ? clamp((hit.note - 7) / 12, 0, 1) : 0, wide = hit ? 0.35 + high * 0.6 : on && YODEL[step % 64] === 'b' ? 0.25 + bounce * 0.3 : 0, ease = (from, to, k = 22) => damp(from, to, k, dt);
+  // he puts his whole back into it
+  alm.open = ease(alm.open, wide, 30); star.jaw.rotation.x = alm.open * 0.85; star.reach = ease(star.reach ?? 0, on ? high : 0, 14);
+  star.position.y = 0.42 + (on ? bounce * 0.06 : 0); star.rotation.set(-star.reach * 0.2, side * (on ? 0.22 : 0.08), side * (on ? 0.08 : 0.03)); star.wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * (0.12 + star.reach * 2.1 + (on ? bounce * 0.16 : 0)); });
+  // the chorus: step and sway, a kick line, a wave, and everybody round
+  const move = Math.floor(b / 8) % 4;
+  hens.forEach((hen, k) => { const late = b - k * 0.12, go = { x: side * 0.22, y: bounce * 0.1, turn: side * 0.35, roll: -side * 0.13 };
+    if (!on) Object.assign(go, { x: 0, y: bounce * 0.025, turn: side * 0.15, roll: side * 0.03 });
+    else if (move === 1) Object.assign(go, { x: 0, y: bounce * 0.2, turn: (k % 2 ? 1 : -1) * sway * 0.5, roll: sway * 0.16 }); else if (move === 2) Object.assign(go, { x: 0, y: Math.max(0, Math.sin(late * Math.PI / 2)) * 0.45, turn: 0, roll: 0 }); else if (move === 3) Object.assign(go, { x: 0, y: bounce * 0.12, turn: (b % 8) / 8 * Math.PI * 4, roll: 0 });
+    hen.position.set(hen.home + (hen.dx = ease(hen.dx ?? 0, go.x)), hen.dy = ease(hen.dy ?? 0, go.y), hen.back); hen.spin = ease(hen.spin ?? 0, Math.atan2(Math.sin(go.turn - (hen.spin ?? 0)), Math.cos(go.turn - (hen.spin ?? 0))) + (hen.spin ?? 0)); hen.rotation.set(0, hen.spin, hen.lean = ease(hen.lean ?? 0, go.roll)); });
+  notes.forEach((note, k) => { const u = (t * 0.42 + k / 8) % 1; note.visible = on && t > k / 8 / 0.42; if (!note.visible) return; note.position.set(3.1 + Math.sin(u * 6 + k * 2) * 0.35 + (k % 2 ? 1 : -1) * u * (1 + k * 0.12), 2.1 + u * 2.1, -1.5); note.rotation.z = Math.sin(clock * 4 + k) * 0.3; note.scale.setScalar(Math.sin(Math.min(1, u * 1.15) * Math.PI) * 1.5 + 0.01); });
+  // the clock strikes chicken
+  const out = on ? clamp(Math.sin(b * Math.PI / 4) * 3, 0, 1) : clamp(Math.sin(clock * 0.8) * 8 - 6.8, 0, 1); alm.out = ease(alm.out ?? 0, out, 16); bird.position.set(0, 2.42, 0.1 + alm.out * 0.72); bird.rotation.x = on ? bounce * 0.25 * alm.out : 0; bird.visible = alm.out > 0.03; doors.forEach((d, k) => { d.rotation.y = (k ? -1 : 1) * Math.min(1, alm.out * 2) * 2; }); pendulum.rotation.z = Math.sin(b * Math.PI) * 0.35;
+  cars.forEach(car => { const u = ((clock * 0.035 + (car.way > 0 ? 0 : 0.35)) % 1) * 36 - 18; car.position.set(u * car.way, 3.42, -6.4 + car.way * 0.4); car.rotation.z = Math.sin(clock * 1.3 + car.way) * 0.05; });
+  if (!on || state !== 'playing') return;
+  const phrase = Math.floor(step / 32); if (phrase !== alm.said && step % 32 >= 4) { alm.said = phrase; say(['YO-DEL-AY-HEE-HOO!', 'BOK-BOK-A-DEL-DEE-HO!', 'HOL-LA-REE-DEE-CLUCK!', 'YO-DEL-AY-EGG-HOO!'][phrase % 4], 3.1, 3.3, -finishRow - 1.8, true); }
+  if (!still && fx() < dt * 9) feathers.add(fx(6, -6), fx(4.5, 3), -finishRow - fx(3, -1), fx(0.6, -0.6), -0.3, fx(0.4, -0.4), [GERANIUM, white, PETAL, SKYBLUE][Math.floor(fx(4))], fx(2.4, 1.5), fx(0.5, 0.3));
+}
 
 // A surfboard: pointed at the nose, square at the tail, curling up at both ends. Its deck sits at water-walking height.
 function board(len, style) {
@@ -1325,6 +1590,10 @@ const THINGS = {
   plow: { len: 2.3, spray: true, by: 'a very chilly snowplow', parts: snowplow, wheels: [1, -1].flatMap(k => [0.46, -0.6].map(x => [x, 0.27, k * 0.36, 0.27, 0.17])) },
   penguin: { len: 1.5, styles: 3, wobble: true, by: 'a sledding penguin', parts: sledger },
   snowball: { len: 1.3, roll: 0.65, by: 'a snowball. A BIG one', parts: bigSnowball },
+  postbus: { len: 3, by: 'the yellow post bus. Right on time', parts: postbus, wheels: [1, -1].flatMap(k => [0.92, -0.86].map(x => [x, 0.26, k * 0.37, 0.26, 0.15])) },
+  wagon: { len: 3.2, wobble: true, spokes: true, by: 'forty gallons of apple juice', parts: barrelWagon, wheels: [1, -1].flatMap(k => [-0.2, -1.2].map(x => [x, 0.27, k * 0.4, 0.27, 0.07])), legs: [[1.12, 0.11, 0], [1.12, -0.11, 3.1], [0.6, 0.11, 3.1], [0.6, -0.11, 0]].map(([x, z, beat]) => [x, 0.64, z, beat, horseLeg, 0.45]) },
+  cheese: { len: 1.3, roll: 0.63, by: 'the big cheese', parts: cheeseWheel },
+  geese: { len: 2.3, wobble: true, by: 'an oompah band in full swing', parts: gooseBand, legs: [0.72, 0, -0.74].flatMap((x, i) => [1, -1].map(k => [x, 0.23, k * 0.07, i + (k > 0 ? 0 : Math.PI), gooseLeg, 0.6])) },
   dogsled: { len: 2.6, styles: 2, wobble: true, by: 'two huskies in a hurry', parts: dogsled, legs: [[0.62, 0.23, 0], [0.78, -0.23, 1.3]].flatMap(([x, z, beat]) => [[x + 0.2, 0.38, z, beat, paws, 0.75], [x - 0.24, 0.38, z, beat + 2.6, paws, 0.75]]) },
   rex: { len: 2, wobble: true, by: 'a T-rex late for lunch', legs: [[-0.08, 0.8, 0.23, 0, rexLeg], [-0.08, 0.8, -0.23, Math.PI, rexLeg]], parts: () => {
     const { hide, dark, belly, claw } = REX, gum = c('red', -0.35);
@@ -1379,7 +1648,7 @@ const RIDES = {
   log: farmLog,
   barge: ferry,
   surfboard: board,
-  floe: iceFloe,
+  floe: iceFloe, raft,
   turtles: len => Array.from({ length: Math.max(1, Math.round(len)) }, (_, i) => { const x = -len / 2 + (i + 0.5) * len / Math.round(len); return [S(0.5, 0.24, 0.4, c('green', -0.45), x, -0.2, 0), S(0.36, 0.12, 0.28, grn, x, -0.03, 0), S(0.16, 0.13, 0.14, c('green', 0.15), x + 0.56, -0.16, 0), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, 0.11), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, -0.11), [0.36, -0.36].flatMap(z => [S(0.18, 0.05, 0.12, c('green', 0.15), x + 0.22, -0.24, z), S(0.14, 0.05, 0.1, c('green', 0.15), x - 0.3, -0.24, z)])]; }),
   meteor: len => [B(len, 0.3, 0.8, grey, 0, -0.16, 0), R(0.42, grey, -len / 2 + 0.25, -0.35, 0), R(0.4, grey, len / 2 - 0.25, -0.35, 0.05), R(0.45, grey, 0, -0.45, 0), CY(0.17, 0.14, 0.05, c('muted', -0.15), len * 0.22, 0, 0.12), CY(0.11, 0.09, 0.05, c('muted', -0.15), -len * 0.2, 0, -0.16), S(0.12, 0.06, 0.12, orange, -len / 2, -0.25, 0)],
 };
@@ -1391,7 +1660,7 @@ const PADS = {
   },
   crate,
   ring: () => [TO(0.33, 0.15, c('red', 0.15), 0, -0.1, 0, Math.PI / 2), CY(0.3, 0.3, 0.06, white, 0, -0.06, 0), [0, 1, 2, 3].map(i => B(0.14, 0.31, 0.34, white, Math.cos(i * 1.57 + 0.78) * 0.33, -0.1, Math.sin(i * 1.57 + 0.78) * 0.33, 0, -i * 1.57 + 0.78))],
-  ice: icePad,
+  ice: icePad, pretzel: breadboard,
   satellite: () => [B(0.84, 0.1, 0.84, blu, 0, -0.05, 0), [-0.28, 0, 0.28].flatMap(v => [B(0.03, 0.12, 0.86, steel, v, -0.045, 0), B(0.86, 0.12, 0.03, steel, 0, -0.045, v)]), S(0.2, 0.2, 0.2, yel, 0, -0.25, 0)],
 };
 
@@ -1401,6 +1670,7 @@ const palm = () => [0, 1, 2, 3].map(i => CY(0.08, 0.11, 0.4, i % 2 ? brown : c('
 const rock = (a, snow) => [R(0.4, a, 0, 0.22, 0, 0.3, 0.4), R(0.24, mix(a, BLACK, 0.15), 0.28, 0.14, 0.2), snow ? S(0.3, 0.12, 0.3, snow, 0, 0.52, 0) : []];
 
 const PROPS = {
+  ...ALPINE,
   tree: () => farmTree(c('green', -0.45), c('green', 0.02)),
   apple: () => [farmTree(c('green', -0.38), c('green', 0.14)), [[0.2, 0.86, 0.37], [-0.16, 1.02, 0.35], [-0.42, 0.82, 0.25], [0.46, 0.88, 0.2], [0.05, 0.7, 0.36], [0.22, 1.22, 0.23], [-0.2, 1.3, 0.12], [-0.05, 0.86, 0.44], [0.36, 1.05, -0.12], [-0.4, 1.0, -0.1]].map(p => S(0.065, 0.065, 0.065, red, ...p)), [[0.42, 0.05, 0.28], [-0.3, 0.05, 0.4]].map(p => S(0.055, 0.055, 0.055, red, ...p))],
   blossom: () => [farmTree(new THREE.Color('#e88fa8'), new THREE.Color('#ffe3e8')), Array.from({ length: 9 }, (_, i) => F(0.07, 0.012, 0.05, new THREE.Color('#ffc4d0'), Math.sin(i * 2.4) * (0.2 + i * 0.035), 0.012, Math.cos(i * 2.4) * (0.2 + i * 0.035), 0, i))],
@@ -1724,6 +1994,8 @@ const WORLDS = [
     block: ['pine', 'snowman', 'iceblock', 'snowrock', 'firewood', 'icelantern', 'skis', 'holly'], outer: ['pine', 'pine', 'snowrock'], cars: ['plow', 'penguin', 'snowball', 'dogsled'], ride: 'floe', pad: 'ice', landmark: 'grandigloo', beside: 'icepalace', train: grn, air: { color: white, vy: -1.3, size: 0.2 }, root: 330, tempo: 0.18 },
   { name: 'Cluckassic Park', hint: 'Eyes on the sky — watch for pterodactyl shadows!', ptero: true, ground: [mix(c('green', -0.5), c('cyan', -0.5), 0.3), mix(c('green', -0.57), c('cyan', -0.57), 0.3)], road: mix(c('orange', -0.6), c('green', -0.6), 0.3), dash: c('green', -0.4), water: mix(c('green', -0.2), c('cyan', -0.1), 0.6), sky: c('green', -0.4), fleck: c('magenta', 0.1),
     block: ['fern', 'dinoegg', 'mossrock', 'jungletree'], outer: ['jungletree', 'fern', 'palm', 'jungletree'], cars: ['rex', 'trike', 'jeep'], ride: 'turtles', pad: 'lily', landmark: 'volcano', train: orange, air: { color: c('yellow', 0.4), vy: 0.3, size: 0.12 }, root: 196, tempo: 0.16 },
+  { name: 'Bawkvaria', hint: 'Hear the bells? The cows are coming home!', alpine: true, stampede: true, ground: [hex('#92d065'), hex('#84c558')], road: hex('#c6b9a6'), dash: white, water: hex('#2ea9c0'), sky: hex('#a6d9fa'), fleck: white,
+    block: ['alpfir', 'geraniumtub', 'hayman', 'edelrock', 'gnome', 'cuckoo', 'alphorn', 'churns'], outer: ['alpfir'], cars: ['postbus', 'wagon', 'cheese', 'geese'], ride: 'raft', pad: 'pretzel', landmark: 'church', beside: 'clockhouse', train: red, air: { color: hex('#fff7c9'), vy: 0.12, size: 0.08 }, root: 233, tempo: 0.18 },
   { name: 'The Moooon', hint: 'Watch the launch rails — the cows found a rocket sled!', sled: true, ground: [mix(c('muted', 0.35), c('magenta'), 0.15), mix(c('muted', 0.25), c('magenta'), 0.15)], road: mix(c('muted', -0.3), c('magenta', -0.4), 0.4), dash: c('magenta'), water: mix(ink, c('magenta', -0.7), 0.4), sky: mix(ink, c('magenta', -0.7), 0.3), fleck: c('muted', -0.05), stars: true,
     block: ['moonrock', 'alien', 'flag', 'crystal'], outer: ['moonrock', 'crystal', 'moonrock'], cars: ['ufo', 'rover', 'cow'], ride: 'meteor', pad: 'satellite', landmark: 'rocket', train: mag, air: { color: white, vy: 0.2, size: 0.08 }, root: 247, tempo: 0.15 },
 ];
@@ -1978,6 +2250,7 @@ const THOUGHTS = ['Is it safe?', 'Any minute now...', 'I left the oven on!', 'Do
 // Rooster Jim has a lonely farm, a stack of movie magazines and a plan: hitch a ride, find the sea, find a hen.
 const JIM_THOUGHTS = ['Anybody seen a hen around here?', 'Is the delivery truck here yet?', 'Just me and these crazy cows.', 'I look GOOD today.', 'I bet the beach has hens.', 'Nobody tell the lady with the rake.', 'I could be in the movies.', 'Pack light. Bring the guitar.'];
 const JIM_BEACH = ['Smell that sea air!', 'Now THIS is California.', 'Feathers: perfect. Nerves: not.', 'Crab for dinner? Maybe.', 'She must be here somewhere...'];
+const ALP_THOUGHTS = ['Is that a pretzel?', 'My lederhosen itch.', 'Who IS that singing?', 'Yodel-ay... ahem.', 'Smells like cheese.', 'Such fresh air!', 'Cuckoo? Where?'];
 const jim = () => CHICKENS[look.chicken].jim;
 const POOFS = ['POOF!', 'BA-GAWK!', 'SQUAWK!', 'FLOOF!', 'BOK BOK BOOM!', 'FEATHERS!'], SPLASHES = ['SPLOOSH!', 'BLUB BLUB!', 'SOGGY!', 'BA-GLUB!'];
 
@@ -2031,10 +2304,12 @@ const TUNE = [0, null, 4, 2, 4, null, 7, null, 9, 7, 4, null, 2, null, 4, null, 
 let herdNoise = 0, herdRate = 1, noteAt = 0, noteNumber = 0;
 function music() {
   if (!audible()) return;
+  if (yodelling()) return yodelMusic();
   if (dancing()) return funk();
   if (raving()) return raveMusic();
   if (noteAt < _audio.currentTime) noteAt = _audio.currentTime + 0.05;
   while (noteAt < _audio.currentTime + 0.12) {
+    if (world.alpine) { const n = noteNumber++; alpenStep(n, noteAt, world.tempo, 0.42, Math.floor(n / 64) % 2 === 1); noteAt += world.tempo; continue; }   // he is practising, somewhere up the hill
     const i = noteNumber++ % TUNE.length, root = world.root, semi = n => root * 2 ** (n / 12);
     if (TUNE[i] !== null) tone(noteAt, semi(TUNE[i]), 0.14, 'triangle', 0.05);
     if (i % 4 === 0) tone(noteAt, semi(BASS[i / 4] - 12), 0.2, 'triangle', 0.08);
@@ -2103,6 +2378,7 @@ function flapAbout() {
 }
 function crow() {
   if (!chicken.visible || show_off.crow > 0) return;            // one doodle-doo at a time
+  if (world.alpine) { show_off.crow = show_off.full = 2; me.idle = me.rest = 0; holler(); if (!menu()) say('YO-DEL-AY-HEE-HOO!', me.x, 2.7, -me.row, true); return; }   // when in Bawkvaria
   const rate = clamp(throat(), 0.8, 1.2);
   show_off.crow = CROW / rate; show_off.full = show_off.crow; me.idle = me.rest = 0;
   show_off.voice = play('crow', 0.65, rate);
@@ -2215,6 +2491,12 @@ function strip(type, i) {
       Array.from({ length: 11 }, (_, j) => { const x = (variant * 4.3 - 9) + j * 0.24, z = Math.sin(j * 0.5 + variant) * 0.2 + (j % 2 ? 0.05 : -0.05); return [-0.45, 0, 0.45].map(a => F(0.075, 0.01, 0.016, hush, x + 0.03, 0.022, z + a * 0.06, 0, -a)); })]; }
     if (world.frost && type === 'road') { const rut = mix(world.road, hex('#4c6796'), 0.3), sheen = mix(world.road, ICE, 0.55); return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), [0.24, -0.24].map(z => [F(70, 0.01, 0.19, rut, 0, -0.049, z), Array.from({ length: 56 }, (_, j) => [1, -1].map(k => F(0.1, 0.012, 0.03, mix(rut, world.road, 0.55), j * 0.62 - 17, -0.047, z + k * 0.04, 0, k * 0.7)))]),
       scatter(6).map(([x, z], j) => again(place(new THREE.CircleGeometry(0.3 + j % 3 * 0.08, 12).scale(1.7, 0.6, 1), sheen), x, -0.038, z * 0.5, -Math.PI / 2)), Array.from({ length: 48 }, (_, j) => S(0.3 + (j * 7 % 5) * 0.06, 0.035, 0.05 + (j * 3 % 3) * 0.012, j % 4 ? SNOW : mix(SNOW, CHILL, 0.3), j * 0.73 - 17 + variant * 0.2, -0.05, -0.5))]; }
+    if (world.alpine && type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0), scatter(10).map(([x, z], j) => again(place(new THREE.CircleGeometry(1, 14).scale(0.6 + j % 4 * 0.2, 0.15 + j % 3 * 0.04, 1), mix(world.ground[variant % 2], j % 2 ? PETAL : LEAFY, 0.1)), x, 0.006, z * 0.7, -Math.PI / 2)),
+      scatter(28).map(([x, z], j) => [-1, 0, 1].map(k => place(new THREE.ConeGeometry(0.022, 0.11 + (j % 3) * 0.03, 3), mix(world.ground[0], j % 2 ? WHITE : BLACK, 0.17), x + k * 0.04, 0.05, z, 0, j, -k * 0.35))),
+      scatter(34).map(([x, z], j) => { const px = x * 0.97 + 0.4, tone = [white, hex('#6f8df5'), PETAL, white, GERANIUM][j % 5]; return [place(new THREE.CircleGeometry(0.05, 6), tone, px, 0.05, -z, -1.35, 0, j), place(new THREE.CircleGeometry(0.02, 5), PETAL, px, 0.057, -z, -1.35)]; })];
+    if (world.alpine && type === 'road') return [F(70, 0.5, 1.02, mix(world.road, BLACK, 0.2), 0, -0.3, 0), Array.from({ length: 4 }, (_, k) => Array.from({ length: 96 }, (_, j) => { const n = (j * 7 + k * 5 + variant * 3) % 9; return F(0.325, 0.03, 0.225, mix(world.road, n > 4 ? WHITE : hex('#9a8570'), n * 0.035), j * 0.36 - 17.2 + (k % 2) * 0.18, -0.052, (k - 1.5) * 0.252); })),
+      scatter(9).map(([x, z], j) => place(new THREE.ConeGeometry(0.02, 0.1, 3), SPRING, x, 0, (z > 0 ? 0.38 : -0.38), 0, j))];
+    if (world.alpine && type === 'trail') { const dirt = hex('#c9a878'), print = hex('#9c7a50'); return [F(70, 0.5, 1.02, dirt, 0, -0.3, 0), Array.from({ length: 44 }, (_, j) => { const x = j * 0.8 - 17, z = ((j * 0.37 + variant * 0.2) % 0.7) - 0.35; return [1, -1].map(k => O(0.07, 0.012, 0.032, print, x, -0.044, z + k * 0.045)); }), scatter(30).map(([x, z], j) => again(place(new THREE.CircleGeometry(0.05, 5), [GERANIUM, white, PETAL, SKYBLUE][j % 4]), x * 0.95, -0.03, -z, -Math.PI / 2, 0, j))]; }
     if (type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0), scatter(22).map(([x, z], j) => j % 3 ? F(0.07, 0.1, 0.07, mix(world.ground[0], BLACK, 0.15), x, 0.03, z) : F(0.1, 0.06, 0.1, world.fleck, x, 0.02, z))];
     if (type === 'road') return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), Array.from({ length: 18 }, (_, j) => F(0.8, 0.03, 0.07, world.dash, j * 2.4 - 20.4, -0.045, -0.5)), scatter(10).map(([x, z]) => F(0.16, 0.02, 0.1, mix(world.road, BLACK, 0.2), x, -0.045, z * 0.7))];
     if (world.city && type === 'rail') return [F(70, 0.5, 1.02, hex('#8d857d'), 0, -0.3, 0), Array.from({ length: 50 }, (_, j) => F(0.24, 0.05, 0.84, hex('#6b4c38'), j * 0.7 - 17, -0.035, 0)), [0.26, -0.26].map(z => [F(70, 0.06, 0.05, hex('#dfe5ea'), 0, 0.01, z), F(70, 0.02, 0.12, hex('#5b5350'), 0, -0.03, z)]), [0.47, -0.47].map(z => [F(70, 0.07, 0.09, PETAL, 0, -0.01, z), Array.from({ length: 58 }, (_, j) => F(0.12, 0.075, 0.095, ink, j * 0.6 - 17, -0.009, z))]), scatter(40).map(([x, z], j) => F(0.07, 0.04, 0.06, hex(j % 2 ? '#a69e95' : '#746c65'), x, -0.035, z, 0, j))];
@@ -2309,7 +2591,7 @@ function buildLevel(n) {
     if (type === last && random() < 0.6) type = type === 'road' ? 'water' : 'road';
     last = type;
     for (let i = 0; i < (type === 'water' ? Math.min(size, 4) : size); i++) plan.push(type);
-    if (n > 0 && g > 0 && random() < 0.28 + hard * 0.04) plan.push(world.gulls ? 'gulls' : world.yeti ? 'yeti' : world.sled ? 'sled' : world.ptero ? 'ptero' : 'rail');
+    if (n > 0 && g > 0 && random() < 0.28 + hard * 0.04) plan.push(world.alpine ? any(['rail', 'trail']) : world.gulls ? 'gulls' : world.yeti ? 'yeti' : world.sled ? 'sled' : world.ptero ? 'ptero' : 'rail');
     plan.push('grass');
     if (random() < 0.6 - hard * 0.06) plan.push('grass');
   }
@@ -2317,7 +2599,7 @@ function buildLevel(n) {
     const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
     if (roads.length) plan[any(roads)] = 'trail'; else plan.push('trail', 'grass');
   }
-  if (world.steam && !plan.includes('rail')) plan.splice(Math.max(5, Math.floor(plan.length * 0.6)), 0, 'grass', 'rail', 'grass');
+  if ((world.steam || world.alpine) && !plan.includes('rail')) plan.splice(Math.max(5, Math.floor(plan.length * 0.6)), 0, 'grass', 'rail', 'grass');
   if (world.gulls && !plan.includes('gulls')) {
     const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
     if (roads.length) plan[any(roads)] = 'gulls'; else plan.push('gulls', 'grass');
@@ -2366,7 +2648,7 @@ function buildLevel(n) {
         if (row.speed < 0 && !thing.roll && !thing.sideways) mesh.rotation.y = Math.PI;
         const legs = thing.legs?.map(([lx, ly, lz, beat, parts, swing = 0.5, pincers = []], j) => { const leg = model(`${kind}-leg${j}`, parts); leg.position.set(lx, ly, lz); Object.assign(leg, { beat, swing }); mesh.add(leg);
           leg.pincers = pincers.map(([px, py, pz, shape, k]) => { const m = model(`${kind}-pincer${k}`, shape); m.position.set(px, py, pz); m.side = k; leg.add(m); return m; }); return leg; });
-        const wheels = thing.wheels?.map(([wx, wy, wz, r, wide, rim]) => { const w = model(`${kind}-wheel${r}`, buggyWheel(r, wide, rim), { cast: false }); w.position.set(wx, wy, wz); w.r = r; mesh.add(w); return w; });
+        const wheels = thing.wheels?.map(([wx, wy, wz, r, wide, rim]) => { const w = model(`${kind}-wheel${r}`, thing.spokes ? cartWheel(r, wide) : buggyWheel(r, wide, rim), { cast: false }); w.position.set(wx, wy, wz); w.r = r; mesh.add(w); return w; });
         row.group.add(mesh);
         row.items.push({ start: x + thing.len / 2, len: thing.len, thing, mesh, legs, wheels });
         x += thing.len + wait;
@@ -2387,7 +2669,7 @@ function buildLevel(n) {
         for (let x = 0; ;) {
           const len = Math.max(2, Math.round((rnd(2.6, 4.4) - hard * 0.15) * 2) / 2), wait = rnd(1.5, 2.2 + Math.min(hard, 8) * 0.12);
           if (x + len + 1 > WRAP) break;
-          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : world.ride === 'barge' || world.ride === 'floe' ? (row.items.length + i) % 3 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style), { cast: false }); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
+          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : world.ride === 'barge' || world.ride === 'floe' || world.ride === 'raft' ? (row.items.length + i) % 3 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style), { cast: false }); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
           row.items.push({ start: x + len / 2, len, mesh });
           x += len + wait;
         }
@@ -2426,7 +2708,7 @@ function buildLevel(n) {
         [-8.5, -5.7].map(x => wheelPair(x, 0.24, red)),
         // Couplers between cars
         [-4.55, 0.6, 4.6].map(x => B(0.65, 0.14, 0.26, ink, x, 0.38, 0)),
-      ] : subway);
+      ] : world.alpine ? mountainTrain : subway);
       row.train.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.train);
       const signal = put(row, 'signal', EDGE + 1); signal.position.z = 0.42;
       row.lamps = [-0.17, 0.17].map(x => { const lamp = new THREE.Mesh(lamps.geometry, lamps.off); lamp.position.set(EDGE + 1 + x, 0.8, 0.53); row.group.add(lamp); return lamp; });
@@ -2435,7 +2717,7 @@ function buildLevel(n) {
       Object.assign(row, { period: rnd(8, 10.5), shift: rnd(0, 4), dir, rung: 0, run: 4.4, reach: 35, lead: 2.2, half: 6.4 });   // 16 squares a second; the train does 36
       row.herd = new THREE.Group(); row.herd.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.herd);
       row.bulls = Array.from({ length: 11 }, (_, k) => {
-        const bull = new THREE.Group(); bull.position.set(5.6 - k * 1.12, 0, k === 0 ? 0 : k % 2 ? 0.23 : -0.23); bull.add(model('bull', PROPS.bull));
+        const bull = new THREE.Group(); bull.position.set(5.6 - k * 1.12, 0, k === 0 ? 0 : k % 2 ? 0.23 : -0.23); bull.add(world.alpine ? model('almcow', PROPS.almcow) : model('bull', PROPS.bull));
         bull.legs = [0.28, -0.4].map(x => { const leg = model('hooves', PROPS.hooves); leg.position.set(x, 0.47, 0); bull.add(leg); return leg; });
         row.herd.add(bull); return bull;
       });
@@ -2498,7 +2780,7 @@ function buildLevel(n) {
       }
       row.signs = [1, -1].map(s => { const sign = put(row, 'pterosign', s * (EDGE + 1)); sign.position.z = 0.4; return sign; });
     } else if (type === 'finish') {
-      for (let x = -5; x <= 5; x += 2) { const chick = put(row, 'chick', x); chick.position.z = world.ptero ? -0.5 : -0.95;   // in the park, well clear of the lava
+      for (let x = -5; x <= 5; x += 2) { const chick = put(row, 'chick', x); chick.position.z = world.ptero || world.alpine ? -0.5 : -0.95;   // in the park, well clear of the lava
         chicks.push(chick); }
     }
     // Things worth a detour.
@@ -2519,12 +2801,13 @@ function buildLevel(n) {
   if (world.farm) farmland();
   screens = []; if (world.city) cityscape();
   skaters = []; if (world.frost) frostland();
+  alm = null; if (world.alpine) almland();
   // The coop, the landmark, and clear ground round them.
   for (const row of rows) if (row.i > finishRow && row.i < finishRow + 5) {
     row.innerProps = row.innerProps.filter(p => Math.abs(p.x) >= 9.5);
     row.outerProps = row.outerProps.filter(p => Math.abs(p.x) >= 9.5);
   }
-  const home = rowAt(finishRow + 2); put(home, world.frost ? 'frostcoop' : 'coop', 0);
+  const home = rowAt(finishRow + 2); put(home, world.frost ? 'frostcoop' : world.alpine ? 'alpcoop' : 'coop', 0);
   plantThickets(); wakeVolcanoes();
   put(rowAt(finishRow + 3), world.landmark, -5); put(rowAt(finishRow + 4), world.beside ?? world.landmark, 6);
   sails = null; if (world.farm) { sails = put(rowAt(finishRow + 4), 'millsails', 6); sails.position.set(6, 3.88, 0.38); }
@@ -2758,7 +3041,7 @@ function lose(by, wet = false) {
 }
 
 function finish() {
-  setPhase('clear'); raveStep = 0;
+  setPhase('clear'); raveStep = yodelStep = 0;
   moonLaunch = { ignited: false, blasted: false };
   score += 100 * (level + 1);
   me.facing = Math.PI;
@@ -2768,6 +3051,7 @@ function finish() {
   confetti(); play('cackle', 0.5, throat(), 0.45);
   const joke = JOKES[jokeNumber++ % JOKES.length];
   $('clear-title').textContent = level % WORLDS.length === WORLDS.length - 1 ? 'EGG-STRAORDINARY!' : ['EGG-CELLENT!', 'CLUCKIN\' GOOD!', 'HOME TO ROOST!', 'WINNER WINNER!'][level % 4];
+  if (world.alpine) $('clear-title').textContent = 'YODEL-AY-EGG-HOO!';
   $('joke-q').textContent = joke[0]; $('joke-a').textContent = joke[1];
   $('next').textContent = level % WORLDS.length === WORLDS.length - 1 ? 'Every world crossed! Now a little faster' : `Next stop: ${worldName(level + 1)}`;
   if (cobs > 0 && corn === cobs) {
@@ -2835,14 +3119,14 @@ function update(dt) {
     if (move) { if (!wanted && me.held > 0.3) me.held = 0.22; hop(...move); }
   }
   me.idle += dt; me.rest += dt;
-  if (me.idle > 6) { me.idle = 0; const list = !jim() ? THOUGHTS : world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
+  if (me.idle > 6) { me.idle = 0; const list = world.alpine ? ALP_THOUGHTS : !jim() ? THOUGHTS : world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
 
   // What is in the rows the chicken overlaps?
   for (const i of [Math.floor(me.row), Math.ceil(me.row)]) {
     const row = rowAt(i); if (Math.abs(me.row - i) > 0.55) continue;
     if (row.type === 'road') for (const item of row.items) if (Math.abs(itemX(row, item) - me.x) < item.len / 2 + 0.18) return lose(item.thing.by);
     if (row.type === 'rail') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < 9.9) return lose('a train. Choo choo'); }
-    if (row.type === 'trail') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a stampede of grumpy bulls'); }
+    if (row.type === 'trail') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose(world.alpine ? 'the cows, coming home' : 'a stampede of grumpy bulls'); }
     if (row.type === 'gulls') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) return lose('a seagull frenzy after your fries'); }
     if (row.type === 'yeti') { const t = beastState(row); if (t.here && Math.abs(t.x - me.x) < (t.mam ? 1.65 : row.half) + 0.15) return lose(t.mam ? 'a woolly mammoth on a rampage' : 'an abominable snowman in a hurry'); }
     if (row.type === 'sled') { const t = trainState(row); if (t.here && Math.abs(t.x - me.x) < row.half + 0.15) { play('moo', 0.5, 1.15); return lose('a cow on a runaway rocket sled. Mooo!'); } }
@@ -2984,12 +3268,15 @@ function gullAlert(row) {
 function rumble(row) {
   const t = trainState(row), loud = t.here ? 1 : t.near, beat = loud ? Math.floor(T / 0.13) : 0;
   if (beat && beat !== row.rung) {
-    noise(0.24, 0.08 + loud * 0.22, 130 + loud * 130);                       // the ground, under the hooves
+    noise(0.24, (0.08 + loud * 0.22) * (world.alpine ? 0.3 : 1), 130 + loud * 130);                       // the ground, under the hooves
   }
-  if (t.near > 0 && !row.mooed) { play('bull', 0.5, fx(1, 0.88)); play('moo', 0.32, fx(1.15, 1), 1.3); if (phase !== 'clear') say('MOOOOO!', -row.dir * 4.5, 1.4, -row.i); }
-  if (t.here && !row.charged) { play('moo', 0.4, fx(0.95, 0.82), 0.5); play('bull', 0.4, fx(1.2, 1.08), 1.2); }
-  if (loud && Math.abs(row.i - me.row) < 4) shake = Math.max(shake, loud * 0.07);
-  herdNoise = Math.max(herdNoise, t.here ? clamp(1.5 - Math.abs(t.x) / 30, 0, 1) : t.near * 0.5);
+  if (world.alpine) {
+    if (loud && beat % 4 === 0 && beat !== row.rung && audible()) [1, 2.76, 5.4].forEach((k, j) => tone(_audio.currentTime + fx(0.05), [392, 440, 523, 587][Math.floor(fx(4))] * k, 0.5 - j * 0.12, 'sine', 0.028 * loud / (j + 1)));   // cowbells, a whole valley of them
+    if (t.near > 0 && !row.mooed) { play('moo', 0.2, 1.12); if (audible()) [0, 7, 12].forEach((k, j) => { tone(_audio.currentTime + j * 0.34, world.root / 2 * 2 ** (k / 12), j === 2 ? 1.3 : 0.4, 'sawtooth', 0.025); tone(_audio.currentTime + j * 0.34, world.root / 2 * 2 ** (k / 12), j === 2 ? 1.4 : 0.42, 'triangle', 0.08); }); if (phase !== 'clear') say('KLING KLONG!', -row.dir * 4.5, 1.4, -row.i); }
+  } else if (t.near > 0 && !row.mooed) { play('bull', 0.5, fx(1, 0.88)); play('moo', 0.32, fx(1.15, 1), 1.3); if (phase !== 'clear') say('MOOOOO!', -row.dir * 4.5, 1.4, -row.i); }
+  if (t.here && !row.charged) { play('moo', world.alpine ? 0.18 : 0.4, fx(0.95, 0.82), 0.5); if (!world.alpine) play('bull', 0.4, fx(1.2, 1.08), 1.2); }
+  if (loud && Math.abs(row.i - me.row) < 4) shake = Math.max(shake, loud * (world.alpine ? 0.03 : 0.07));
+  herdNoise = Math.max(herdNoise, (t.here ? clamp(1.5 - Math.abs(t.x) / 30, 0, 1) : t.near * 0.5) * (world.alpine ? 0.3 : 1));   // these cows are only strolling home
   row.rung = beat; row.mooed = t.near > 0; row.charged = t.here;
 }
 // One endless loop of hooves, turned up and down as the herd or mammoth comes and goes.
@@ -3339,6 +3626,7 @@ function draw(dt) {
   if (sails && !still) sails.rotation.z -= dt * (phase === 'clear' ? 4 : 1.1);
   if (world.city) cityLights(dt, still);
   if (world.frost) skate();
+  if (world.alpine) almShow(still ? 0 : dt, still);
   // Rows near the camera.
   const middle = Math.round(me.row), wide = camera.aspect > 1.2 && phase !== 'clear' && !onTitle;
   const minRow = middle - (wide ? 5 : 7), maxRow = middle + (wide ? 16 : 18);
@@ -3350,7 +3638,7 @@ function draw(dt) {
       b.rotation.y = Math.atan2(x - b.position.x, z - b.position.z) + Math.PI; b.position.set(x, 0.95 + Math.sin(t * 3.1) * 0.22 + beat * 0.03, z); b.wings.forEach((w, j) => { w.rotation.z = (j ? -1 : 1) * (0.45 + beat * 0.75); });
     }
     if (row.pigeons) flutterPigeons(row, still ? 0 : dt);
-    if (world.frost) snowfolk(row, still ? 0 : dt);
+    if (world.frost || world.alpine) snowfolk(row, still ? 0 : dt);
     if (row.type === 'road') for (const item of row.items) {
       const { mesh, thing } = item, x = itemX(row, item), vis = Math.abs(x) < 15.5 + item.len * 0.5;
       mesh.visible = vis; if (!vis) continue;
