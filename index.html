@@ -952,7 +952,7 @@ function farmland() {
 
 // ---- The city: brick by brick -------------------------------------------------------------------
 const hex = code => new THREE.Color(code);
-const GLYPHS = { A: '757555', B: '656566', C: '744447', D: '655556', E: '746447', G: '745557', H: '557555', I: '722227', K: '556655', L: '444447', M: '577555', N: '655555', O: '755557', P: '757444', R: '656655', S: '747117', T: '722222', U: '555557', X: '552255', Z: '712447', 1: '262227', 9: '757117' };
+const GLYPHS = { A: '757555', B: '656566', C: '744447', D: '655556', E: '746447', F: '746444', G: '745557', H: '557555', I: '722227', K: '556655', L: '444447', M: '577555', N: '655555', O: '755557', P: '757444', R: '656655', S: '747117', T: '722222', U: '555557', X: '552255', Z: '712447', 1: '262227', 9: '757117' };
 // Signwriting: chunky letters, three dots wide and six high, each row of dots written as one digit.
 const letters = (text, dot, color, ...at) => [...text].flatMap((ch, n) => [...GLYPHS[ch]].flatMap((bitsOf, row) => [4, 2, 1].flatMap((bit, col) => bitsOf & bit ? [again(F(dot * 1.02, dot * 1.02, dot * 0.7, color, (n * 4 + col - text.length * 2 + 1) * dot, (2.5 - row) * dot, 0), ...at)] : [])));
 const lit = n => hex(n % 5 === 0 ? '#ffe3a3' : n % 3 ? '#86b9d6' : '#6699bd');
@@ -1848,6 +1848,468 @@ function board(len, style, mini = false) {
 }
 const trimLeash = style => [c('cyan', 0), c('magenta', 0.1), c('yellow', 0.1), c('red', 0.05)][style];
 
+// ---- Beaky Beach: cabanas, boardwalk, and a headland lighthouse ---------------------------------
+const SAND = hex('#f6de9e'), SANDWARM = hex('#e5c374'), WETSAND = hex('#c99d62'), DRIFT = hex('#b89a74'), DRIFTDARK = hex('#876a4b');
+const CORAL = hex('#f25c54'), TURQ = hex('#24b4c9'), TEAL = hex('#13859c'), CREAM = hex('#fff6e0'), SUN = hex('#ffd24c'), HIBISCUS = hex('#ff598f');
+const PALM = hex('#2e8c45'), PALMLIGHT = hex('#5cc253'), FRONDDARK = hex('#1f6934'), FOAM = hex('#f4fbff'), CABANA = [CORAL, TURQ, SUN];
+const sandMound = (rx, ry, rz, x, y, z, turn = 0) => sculpt(new THREE.SphereGeometry(1, 8, 4), v => { const k = 1 + 0.08 * Math.sin(v.x * 5 + x * 7) + 0.06 * Math.sin(v.z * 6 + z * 9); v.set(v.x * rx * k, v.y * ry, v.z * rz * k); }, v => mix(SANDWARM, SAND, clamp(v.y * 0.8 + 0.65, 0, 1)), x, y, z, 0, turn);
+const hibiscus = (r, tone, x, y, z, rx = -0.9, ry = 0) => daisy(r, 5, tone, SUN, x, y, z, rx, ry, 0);
+const starfish = (r, tone, x, y, z, turn = 0) => [0, 1, 2, 3, 4].map(i => { const a = turn + i * 1.257; return again(CO(r * 0.34, r, tone, 0, r * 0.45, 0), x, y, z, Math.PI / 2, a, 0); });
+const standingBoard = (style, scale, leanZ = 0, tiltX = -0.14) => [board(2.4, style, true)].flat(6).map(part => { part.geometry.scale(scale, scale, scale).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).rotateZ(leanZ).rotateX(tiltX); return part; });
+function palmTree(scale = 1, lean = 0.28) {
+  const bark = hex('#9a6d44'), dark = hex('#6e4b2c'), h = 1.65 * scale;
+  const at = t => [lean * scale * t * t, t * h, Math.sin(t * 2.2) * 0.08 * scale];
+  const [tx, ty, tz] = at(1);
+  const frond = (a, tier) => {
+    const len = (tier ? 0.78 : 1.02) * scale, drop = tier ? 0.28 : 0.5;
+    return again(sculpt(new THREE.BoxGeometry(1, 1, 1, 6, 1, 2), v => {
+      const u = v.x + 0.5, w = Math.sin(u * Math.PI) ** 0.7 * 0.19 * scale * (1 - u * 0.22);
+      v.set(u * len, Math.sin(u * Math.PI * 0.72) * 0.24 * scale - u * u * drop * scale + v.y * 0.018 * scale - Math.abs(v.z) * 0.065 * scale, v.z * 2 * w);
+    }, v => mix(tier ? PALM : FRONDDARK, PALMLIGHT, clamp(v.x + 0.55 - Math.abs(v.z) * 0.4, 0, 1))), tx, ty - (tier ? -0.04 : 0.03) * scale, tz, 0, a, tier ? 0.14 : -0.06);
+  };
+  return [
+    sandMound(0.32 * scale, 0.09 * scale, 0.3 * scale, 0, 0.01, 0),
+    [0, 1, 2, 3].map(i => place(new THREE.ConeGeometry(0.025 * scale, 0.22 * scale, 3), i % 2 ? PALM : PALMLIGHT, Math.cos(i * 1.6) * 0.18 * scale, 0.1 * scale, Math.sin(i * 1.6) * 0.18 * scale, 0.25, i * 1.6)),
+    // segmented curved coconut trunk with bark rings
+    sculpt(new THREE.CylinderGeometry(0.068 * scale, 0.115 * scale, h, 8, 9), v => {
+      const t = v.y / h + 0.5, [cx, cy, cz] = at(t), ring = 1 + Math.sin(t * Math.PI * 16) * 0.08;
+      v.set(cx + v.x * ring, cy, cz + v.z * ring);
+    }, v => mix(dark, bark, clamp(0.45 + Math.sin((v.y / h + 0.5) * Math.PI * 16) * 0.35 + v.x * 2, 0, 1))),
+    // two lush tiers of arched fronds
+    Array.from({ length: 6 }, (_, i) => frond(i * Math.PI / 3 + 0.2, 0)),
+    Array.from({ length: 5 }, (_, i) => frond(i * Math.PI * 0.4 + 0.5, 1)),
+    // cluster of coconuts right under the crown
+    [0, 1, 2].map(i => S(0.085 * scale, 0.095 * scale, 0.085 * scale, i ? dark : hex('#7c522e'), tx + Math.cos(i * 2.1 + 0.4) * 0.11 * scale, ty - 0.1 * scale, tz + Math.sin(i * 2.1 + 0.4) * 0.11 * scale)),
+  ];
+}
+function beachBall(style) {
+  const cols = style ? [CORAL, CREAM, TURQ, CREAM, SUN, CREAM] : [red, white, blu, white, yel, white];
+  return [
+    cols.map((col, i) => place(new THREE.SphereGeometry(0.6, 5, 10, i * Math.PI / 3, Math.PI / 3), col, 0, 0, 0, Math.PI / 2)),
+    [1, -1].map(k => [CR(0.145, 0.155, 0.03, style ? SUN : white, 0, 0, k * 0.59, Math.PI / 2), CR(0.04, 0.04, 0.04, style ? CORAL : red, 0, 0, k * 0.6, Math.PI / 2)]),
+  ];
+}
+function surfVan(style) {
+  const coat = style ? CORAL : TURQ, dark = mix(coat, BLACK, 0.28), chrome = mix(steel, WHITE, 0.48), lamp = c('yellow', 0.6);
+  return [
+    F(2.1, 0.12, 0.62, ink, 0, 0.28, 0),
+    // classic two-tone rounded camper body
+    pill(2.12, 0.44, 0.84, coat, 0, 0.54, 0), pill(2.06, 0.48, 0.82, CREAM, -0.02, 0.94, 0), pill(1.96, 0.14, 0.76, CREAM, -0.04, 1.18, 0),
+    // iconic front V-stripe & round badge
+    sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = 0.5 - v.y; v.set(1.06 + v.x * 0.02, 0.52 + (0.5 - t) * 0.34, v.z * (0.76 - t * 0.62)); }, coat),
+    CR(0.11, 0.11, 0.04, chrome, 1.075, 0.62, 0, 0, 0, Math.PI / 2), CR(0.085, 0.085, 0.05, SUN, 1.08, 0.62, 0, 0, 0, Math.PI / 2),
+    // split windshield, wrap windows & cheerful surfers peeking out
+    F(0.06, 0.28, 0.66, glass, 1.01, 0.96, 0, 0, 0, 0.08), F(0.07, 0.3, 0.04, CREAM, 1.02, 0.96, 0, 0, 0, 0.08),
+    [1, -1].map(k => [
+      [-0.64, -0.1, 0.44].map((x, i) => [F(0.46, 0.28, 0.04, glass, x, 0.95, k * 0.405), i !== 0 ? passenger(x, 0.93, k * 0.435, i + (k > 0 ? 1 : 3)) : []]),
+      F(2.04, 0.045, 0.025, style ? SUN : CORAL, 0, 0.74, k * 0.422),
+      [0.72, -0.7].map(x => arch(x, 0.25, k * 0.37, 0.28, 0.16, dark)),
+      O(0.04, 0.085, 0.085, chrome, 1.06, 0.56, k * 0.26), O(0.03, 0.065, 0.065, lamp, 1.085, 0.56, k * 0.26),
+      O(0.025, 0.045, 0.045, red, -1.07, 0.54, k * 0.28),
+    ]),
+    [1.1, -1.09].map(x => pill(0.08, 0.09, 0.84, chrome, x, 0.34, 0)),
+    // wood-slat roof rack carrying a painted mini surfboard & rolled umbrella
+    [-0.55, 0.45].map(x => F(0.05, 0.06, 0.72, DRIFTDARK, x, 1.26, 0)), [0.34, -0.34].map(z => rod([-0.68, 1.29, z], [0.58, 1.29, z], 0.016, chrome)),
+    resize([board(2.6, style ? 2 : 1, true)], 0.54, -0.04, 1.35, -0.09),
+    CY(0.055, 0.055, 0.85, style ? TURQ : SUN, -0.08, 1.35, 0.22, 0, 0, Math.PI / 2),
+  ];
+}
+function lifeRing() {
+  return [
+    // contoured red-and-cream canvas lifebuoy tube
+    sculpt(new THREE.TorusGeometry(0.35, 0.135, 7, 16), v => v, v => {
+      const a = ((Math.atan2(v.y, v.x) + Math.PI * 2.125) % (Math.PI / 2)) / (Math.PI / 2);
+      return a < 0.5 ? CORAL : CREAM;
+    }, 0, -0.08, 0, Math.PI / 2),
+    // floating center mesh deck so the chicken stands securely
+    CR(0.25, 0.24, 0.06, mix(TURQ, CREAM, 0.65), 0, -0.06, 0),
+    [-0.1, 0, 0.1].map(q => [P(0.42, 0.016, CREAM, 0, -0.026, q), P(0.016, 0.42, CREAM, q, -0.026, 0)]),
+    // 4 canvas straps & festooned braided grab-rope
+    [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2 + Math.PI / 4; return place(new THREE.TorusGeometry(0.145, 0.024, 4, 8), DRIFT, Math.cos(a) * 0.35, -0.08, Math.sin(a) * 0.35, 0, -a + Math.PI / 2); }),
+    place(new THREE.TorusGeometry(0.495, 0.018, 4, 16), CREAM, 0, -0.075, 0, Math.PI / 2),
+  ];
+}
+const thatchRoof = (w, h, d, x, y, z) => {
+  const gold0 = hex('#e0b35c'), dark = hex('#b8893c'), pale = hex('#f2d07e');
+  const tier = (tw, th, td, ty) => sculpt(new THREE.ConeGeometry(1, th, 8, 3), v => {
+    const t = 0.5 - v.y / th, a = Math.atan2(v.z, v.x), k = 1 + Math.sin(a * 16) * 0.045 * t;
+    v.set(v.x * tw * 0.66 * k, v.y, v.z * td * 0.66 * k);
+  }, v => mix(dark, pale, clamp((v.y / th + 0.5) * 0.65 + Math.sin(Math.atan2(v.z, v.x) * 16) * 0.25 + 0.1, 0, 1)), x, ty, z, 0, Math.PI / 8);
+  return [
+    tier(w * 1.05, h * 0.65, d * 1.05, y - h * 0.16),
+    tier(w * 0.78, h * 0.62, d * 0.78, y + h * 0.12),
+    tier(w * 0.44, h * 0.42, d * 0.44, y + h * 0.34),
+    CR(0.08, 0.14, 0.12, gold0, x, y + h * 0.54, z),
+  ];
+};
+function cabana(tone) {
+  const stripe = CABANA[tone], roof = tone === 1 ? CORAL : tone === 2 ? TURQ : hex('#3b6e9c'), w = 1.56, h = 1.38, d = 1.18;
+  return [
+    // wooden deck on short sand stilts + front steps
+    [[-0.7, 0.58], [0.7, 0.58], [-0.7, -0.5], [0.7, -0.5]].map(([x, z]) => CY(0.055, 0.06, 0.32, DRIFTDARK, x, 0.16, z)),
+    F(1.74, 0.09, 1.48, DRIFT, 0, 0.32, 0.14),
+    [0, 1].map(i => F(0.68, 0.06, 0.18, DRIFT, 0, 0.2 - i * 0.12, 0.94 + i * 0.16)),
+    // striped vertical cabin walls
+    F(w, h, d, CREAM, 0, 0.36 + h / 2, -0.02),
+    Array.from({ length: 7 }, (_, i) => i % 2 ? F(w / 7, h, d + 0.02, stripe, (i - 3) * w / 7, 0.36 + h / 2, -0.02) : []),
+    gable(w, 0.52, d, CREAM, 0, 0.36 + h, -0.02),
+    // pitched shingle roof with crisp white bargeboard trim
+    [1, -1].map(k => [F(1.06, 0.09, 1.44, roof, k * 0.46, 1.98, 0.02, 0, 0, -k * 0.54), F(1.08, 0.09, 0.05, CREAM, k * 0.46, 1.98, 0.74, 0, 0, -k * 0.54)]),
+    // beach-hut door, shuttered window, lifebuoy & tiny awning
+    F(0.46, 0.92, 0.06, CREAM, -0.32, 0.84, 0.58), F(0.36, 0.84, 0.08, roof, -0.32, 0.82, 0.58), F(0.18, 0.22, 0.09, hex('#bce9f7'), -0.32, 1.04, 0.58),
+    F(0.44, 0.42, 0.05, CREAM, 0.38, 1.08, 0.58), F(0.36, 0.34, 0.07, hex('#8fd4ec'), 0.38, 1.08, 0.58), F(0.03, 0.34, 0.08, CREAM, 0.38, 1.08, 0.58),
+    place(new THREE.TorusGeometry(0.13, 0.04, 4, 10), CORAL, 0.38, 0.64, 0.61), place(new THREE.TorusGeometry(0.132, 0.022, 4, 8), CREAM, 0.38, 0.64, 0.615),
+    S(0.05, 0.06, 0.05, SUN, 0, 2.34, 0.72),
+  ];
+}
+function lifeguardTower() {
+  const navy = hex('#275b8f');
+  return [
+    // X-braced timber stilts up to the lookout deck
+    [[-0.58, 0.58], [0.58, 0.58], [-0.58, -0.58], [0.58, -0.58]].map(([x, z]) => rod([x * 1.18, 0, z * 1.18], [x, 1.55, z], 0.05, DRIFTDARK)),
+    [1, -1].map(k => [rod([-0.64, 0.25, k * 0.64], [0.6, 1.45, k * 0.6], 0.028, DRIFT), rod([0.64, 0.25, k * 0.64], [-0.6, 1.45, k * 0.6], 0.028, DRIFT)]),
+    // deck & safety railing
+    F(1.72, 0.1, 1.72, DRIFT, 0, 1.56, 0),
+    [1, -1].map(k => [F(1.72, 0.05, 0.05, CREAM, 0, 1.98, k * 0.82), F(0.05, 0.05, 1.72, CREAM, k * 0.82, 1.98, 0), [-0.8, 0, 0.8].map(q => [F(0.045, 0.42, 0.045, CREAM, q, 1.77, k * 0.82), F(0.045, 0.42, 0.045, CREAM, k * 0.82, 1.77, q)])]),
+    // angled wooden ladder up the front
+    [-0.18, 0.18].map(x => rod([x, 0, 1.15], [x, 1.56, 0.78], 0.028, DRIFTDARK)),
+    Array.from({ length: 6 }, (_, i) => { const t = (i + 0.5) / 6; return F(0.38, 0.03, 0.04, DRIFT, 0, t * 1.56, lerp(1.15, 0.78, t)); }),
+    // lookout cabin painted crisp white & lifeguard red/blue
+    F(1.16, 1.05, 1.12, CREAM, 0, 2.12, -0.06), F(1.2, 0.18, 1.16, navy, 0, 1.72, -0.06),
+    QZ(0.86, 0.42, hex('#24415c'), 0, 2.26, 0.51), F(0.96, 0.06, 0.14, CORAL, 0, 2.04, 0.54),
+    [1, -1].map(k => QX(0.42, 0.76, hex('#24415c'), k * 0.59, 2.26, -0.06, k)),
+    // slanted coastal roof + red rescue buoy + surf warning flag
+    F(1.48, 0.09, 1.48, CORAL, 0, 2.74, -0.02, 0.14),
+    pill(0.42, 0.14, 0.1, CORAL, 0.55, 1.84, 0.86, 0, 0, 0.25),
+    CY(0.02, 0.025, 0.85, CREAM, -0.58, 3.12, -0.45), F(0.42, 0.24, 0.02, SUN, -0.37, 3.38, -0.45), F(0.42, 0.11, 0.025, CORAL, -0.37, 3.44, -0.45),
+  ];
+}
+function tikiBar() {
+  const bamboo = hex('#c99a54');
+  return [
+    F(1.9, 0.1, 1.24, DRIFT, 0, 0.05, 0),
+    // bamboo corner posts & slatted bar counter
+    [[-0.82, 0.46], [0.82, 0.46], [-0.82, -0.46], [0.82, -0.46]].map(([x, z]) => CY(0.05, 0.06, 1.65, bamboo, x, 0.86, z)),
+    F(1.74, 0.72, 0.34, DRIFTDARK, 0, 0.42, 0.36), F(1.86, 0.08, 0.5, DRIFT, 0, 0.8, 0.38),
+    Array.from({ length: 8 }, (_, i) => F(0.14, 0.66, 0.04, i % 2 ? bamboo : hex('#ad7d3c'), (i - 3.5) * 0.21, 0.42, 0.54)),
+    // colorful tropical coconut drinks lined along the counter
+    [-0.55, -0.1, 0.35, 0.62].map((x, i) => [O(0.065, 0.07, 0.065, hex('#7c522e'), x, 0.9, 0.42), CY(0.008, 0.008, 0.14, [HIBISCUS, TURQ, SUN, CORAL][i], x + 0.02, 0.98, 0.42, 0, 0, -0.25)]),
+    // thatched palapa roof, "TIKI" sign & hanging festive lanterns
+    thatchRoof(2.2, 0.78, 1.56, 0, 2.02, 0),
+    F(1.18, 0.28, 0.06, DRIFTDARK, 0, 1.58, 0.52), letters('TIKI', 0.035, SUN, 0, 1.58, 0.56),
+    [-0.65, -0.22, 0.22, 0.65].map((x, i) => S(0.065, 0.075, 0.065, [CORAL, SUN, TURQ, HIBISCUS][i], x, 1.46, 0.54)),
+  ];
+}
+function sailboat(tone) {
+  const hull = tone ? CORAL : hex('#27629e'), sail = tone ? SUN : TURQ, y0 = -0.4;
+  return [
+    // sculpted wooden hull sitting on the lagoon surface
+    sculpt(new THREE.BoxGeometry(1, 1, 1, 6, 2, 4), v => {
+      const x = v.x * 2, pinch = Math.max(0.04, 1 - Math.max(0, x) ** 1.6 * 0.96 - Math.max(0, -x) ** 4 * 0.28);
+      v.set(x * 0.85, y0 + (v.y + 0.5) * 0.28 + Math.max(0, x) * 0.08, v.z * 0.68 * pinch * (v.y < 0 ? 0.62 : 1));
+    }, v => v.y > 0.25 ? CREAM : hull),
+    F(0.45, 0.16, 0.34, CREAM, -0.2, y0 + 0.32, 0),
+    CY(0.025, 0.032, 1.75, DRIFT, 0.05, y0 + 1.1, 0),
+    // billowing main sail & jib
+    sculpt(new THREE.BoxGeometry(1, 1, 1, 4, 6, 1), v => {
+      const t = v.y + 0.5, u = v.x + 0.5, billowZ = Math.sin(t * Math.PI) * Math.sin(u * Math.PI) * 0.18;
+      v.set(0.02 - u * 0.72 * (1 - t * 0.92), y0 + 0.44 + t * 1.45, billowZ + v.z * 0.02);
+    }, v => Math.floor((v.y + 0.5) * 5) % 2 ? CREAM : sail),
+    sculpt(new THREE.BoxGeometry(1, 1, 1, 3, 5, 1), v => {
+      const t = v.y + 0.5, u = v.x + 0.5, billowZ = Math.sin(t * Math.PI) * Math.sin(u * Math.PI) * 0.12;
+      v.set(0.08 + u * 0.64 * (1 - t * 0.92), y0 + 0.46 + t * 1.18, billowZ + v.z * 0.02);
+    }, CREAM),
+    F(0.22, 0.08, 0.02, CORAL, -0.06, y0 + 1.96, 0),
+  ];
+}
+function beachLighthouse() {
+  const stone = hex('#9ea6b2'), darkStone = hex('#6e7685'), iron = hex('#263242'), roof = hex('#c94238');
+  return [
+    // rugged coastal headland rocks & splashing surf foam at the foot
+    sculpt(new THREE.DodecahedronGeometry(1, 1), v => v.set(v.x * 1.65 * (1 + 0.12 * Math.sin(v.z * 5)), Math.max(0, 0.25 + v.y * 0.52), v.z * 1.48), v => mix(darkStone, stone, clamp(v.y * 0.7 + 0.5, 0, 1)), 0, 0, 0),
+    Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5; return D(0.32 + (i % 3) * 0.08, 0.22 + (i % 2) * 0.06, i % 3 ? FOAM : mix(TURQ, FOAM, 0.55), Math.cos(a) * 1.55, 0.02, Math.sin(a) * 1.38, a, 6); }),
+    // tapered crimson-and-cream striped masonry tower
+    sculpt(new THREE.CylinderGeometry(0.48, 0.84, 2.65, 14, 10), v => v, v => { const band = Math.floor((v.y + 1.325) / 0.53); return band % 2 ? CREAM : CORAL; }, 0, 1.82, 0),
+    // arched keeper doorway & tiny climb-up portholes
+    F(0.46, 0.62, 0.08, CREAM, 0, 0.8, 0.8), F(0.34, 0.52, 0.1, hex('#3b6e9c'), 0, 0.76, 0.8), CR(0.17, 0.17, 0.1, hex('#3b6e9c'), 0, 1.02, 0.8, Math.PI / 2),
+    [[0.22, 1.62, 0.69], [-0.18, 2.22, 0.61], [0.16, 2.75, 0.54]].map(([x, y, z]) => [place(new THREE.TorusGeometry(0.11, 0.025, 4, 10), iron, x, y, z), CR(0.095, 0.095, 0.04, GLOW, x, y, z, Math.PI / 2)]),
+    // railed iron gallery deck
+    CR(0.74, 0.62, 0.15, iron, 0, 3.16, 0), place(new THREE.TorusGeometry(0.73, 0.03, 4, 16), iron, 0, 3.44, 0, Math.PI / 2),
+    Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5; return CY(0.016, 0.016, 0.24, iron, Math.cos(a) * 0.72, 3.32, Math.sin(a) * 0.72); }),
+    // glass lantern room + glowing Fresnel beacon core + cupola dome
+    CR(0.42, 0.42, 0.54, hex('#ffe9a3'), 0, 3.52, 0),
+    Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3; return CY(0.022, 0.022, 0.56, iron, Math.cos(a) * 0.44, 3.52, Math.sin(a) * 0.44); }),
+    sculpt(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), v => v.set(v.x * 0.52, v.y * 0.42, v.z * 0.52), roof, 0, 3.78, 0),
+    CY(0.02, 0.032, 0.38, gold, 0, 4.3, 0), S(0.07, 0.07, 0.07, gold, 0, 4.5, 0),
+    // cozy keeper's cottage tucked beside the tower
+    F(1.36, 0.92, 1.05, CREAM, 1.18, 0.8, -0.05), [1, -1].map(k => F(0.95, 0.09, 1.24, roof, 1.18 + k * 0.36, 1.46, -0.05, 0, 0, -k * 0.58)),
+    gable(1.36, 0.45, 1.05, CREAM, 1.18, 1.26, -0.05), QZ(0.32, 0.34, GLOW, 1.32, 0.88, 0.49), F(0.03, 0.34, 0.04, CREAM, 1.32, 0.88, 0.5),
+    F(0.22, 0.42, 0.22, CORAL, 1.56, 1.66, -0.22),
+  ];
+}
+function surfShack() {
+  const bamboo = hex('#c99a54');
+  return [
+    // wooden deck on beach pilings + front steps
+    [[-1.3, 0.9], [0, 0.9], [1.3, 0.9], [-1.3, -0.75], [1.3, -0.75]].map(([x, z]) => CY(0.075, 0.085, 0.5, DRIFTDARK, x, 0.25, z)),
+    F(3.0, 0.12, 2.05, DRIFT, 0, 0.5, 0.08),
+    [0, 1, 2].map(i => F(0.9, 0.07, 0.2, DRIFT, 0, 0.38 - i * 0.14, 1.18 + i * 0.18)),
+    // breezy turquoise surf-shop cabin + open counter window
+    F(2.35, 1.38, 1.32, TURQ, 0, 1.22, -0.18),
+    Array.from({ length: 11 }, (_, i) => F(0.03, 1.38, 0.03, TEAL, (i - 5) * 0.22, 1.22, 0.49)),
+    F(1.22, 0.62, 0.08, hex('#20485c'), -0.25, 1.32, 0.49), F(1.32, 0.08, 0.26, DRIFT, -0.25, 1.0, 0.58),
+    F(0.54, 0.96, 0.08, CREAM, 0.72, 1.04, 0.49), F(0.42, 0.88, 0.1, CORAL, 0.72, 1.02, 0.49),
+    // bamboo porch columns & festive string lights
+    [-1.32, -0.52, 0.52, 1.32].map(x => CY(0.048, 0.055, 1.48, bamboo, x, 1.24, 0.92)),
+    [-1.1, -0.65, -0.2, 0.2, 0.65, 1.1].map((x, i) => S(0.065, 0.075, 0.065, [SUN, CORAL, TURQ, HIBISCUS][i % 4], x, 1.88, 0.94)),
+    // big golden thatched roof + bold "SURF" signboard clear of the eaves
+    thatchRoof(3.25, 1.15, 2.35, 0, 2.48, 0.06),
+    F(1.56, 0.44, 0.08, DRIFTDARK, 0, 2.34, 1.12), F(1.48, 0.36, 0.09, CREAM, 0, 2.34, 1.13), letters('SURF', 0.046, CORAL, 0, 2.34, 1.19),
+    // painted surfboards leaning against the porch + hibiscus flowers
+    moved(standingBoard(0, 0.54, -0.08, -0.14), -1.04, 1.16, 0.96),
+    moved(standingBoard(2, 0.52, 0.08, -0.14), 1.06, 1.14, 0.96),
+    hibiscus(0.18, HIBISCUS, -0.88, 1.56, 0.54, 0, 0), hibiscus(0.15, SUN, 1.05, 1.56, 0.54, 0, 0),
+  ];
+}
+const seaIsland = n => () => {
+  const r = [3.1, 3.8, 2.8][n], h = [2.4, 3.4, 2.0][n];
+  return [
+    D(r * 1.15, r * 0.72, FOAM, 0, 0.02, 0, 0, 8),
+    sculpt(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), v => {
+      const a = Math.atan2(v.z, v.x), k = 1 + 0.14 * Math.sin(a * 4 + n * 2);
+      v.set(v.x * r * k, v.y * h * (1 + 0.15 * Math.sin(a * 3)), v.z * r * 0.58 * k);
+    }, v => v.y < 0.24 ? SAND : mix(PALM, PALMLIGHT, clamp(v.y * 0.85, 0, 1)), 0, 0, 0),
+    moved(palmTree(0.95, 0.35), -0.5 + n * 0.25, h * 0.65, 0.1, 0, n * 1.4),
+    moved(palmTree(0.75, -0.3), 0.7 - n * 0.15, h * 0.55, -0.1, 0, -n * 1.1),
+  ];
+};
+const SANDPIPER = () => {
+  const coat = hex('#d8c8b0'), wing = hex('#9e8c76');
+  return [
+    O(0.11, 0.08, 0.075, coat, 0, 0.16, 0, 0, 0, 0.12), O(0.08, 0.05, 0.08, wing, -0.02, 0.175, 0),
+    O(0.06, 0.058, 0.055, CREAM, 0.1, 0.24, 0), CO(0.012, 0.095, ink, 0.19, 0.235, 0, 0, 0, -Math.PI / 2),
+    [1, -1].map(k => [S(0.012, 0.014, 0.01, ink, 0.125, 0.255, k * 0.042), CY(0.008, 0.008, 0.12, hex('#d47a46'), 0.01, 0.06, k * 0.028), O(0.032, 0.008, 0.014, hex('#d47a46'), 0.028, 0.006, k * 0.028)]),
+  ];
+};
+const BEACH = {
+  palm: () => palmTree(1, 0.28),
+  tallpalm: () => palmTree(1.38, 0.36),
+  umbrella: () => [
+    sandMound(0.28, 0.06, 0.26, -0.04, 0.01, -0.04),
+    // striped beach towel with fringe, rolled pillow & flip-flops
+    F(0.56, 0.025, 0.82, CREAM, 0.08, 0.018, 0.04, 0, 0.08),
+    [-0.28, 0, 0.28].map(z => P(0.56, 0.14, TURQ, 0.08, 0.033, 0.04 + z, 0.08)),
+    CY(0.055, 0.055, 0.36, SUN, 0.05, 0.07, -0.26, 0, 0.08, Math.PI / 2),
+    [-0.3, -0.2].map((x, i) => [O(0.042, 0.015, 0.09, CORAL, x, 0.02, 0.28 + i * 0.05, 0, 0.25 - i * 0.35), TO(0.028, 0.008, SUN, x, 0.032, 0.26 + i * 0.05, 0.5)]),
+    // coconut drink beside the towel
+    O(0.065, 0.07, 0.065, hex('#7c522e'), -0.28, 0.075, -0.08), CY(0.008, 0.008, 0.15, HIBISCUS, -0.26, 0.16, -0.08, 0, 0, -0.3),
+    // tilted wooden pole & sculpted 8-panel scalloped beach parasol
+    moved([
+      CY(0.026, 0.032, 1.32, DRIFT, 0, 0.66, 0), S(0.045, 0.055, 0.045, SUN, 0, 1.48, 0),
+      Array.from({ length: 8 }, (_, i) => sculpt(new THREE.CylinderGeometry(0.04, 0.68, 0.28, 3, 1, false, i * Math.PI / 4, Math.PI / 4), v => v, i % 2 ? CREAM : CORAL, 0, 1.3, 0)),
+    ], -0.04, 0, -0.04, 0.08, 0, -0.1),
+  ],
+  castle: () => {
+    const wet = hex('#e2ba6a'), wall = hex('#edd08a'), shade = hex('#c99d56');
+    return [
+      sandMound(0.48, 0.09, 0.45, 0, 0.02, 0),
+      // keep walls + crenellated merlons
+      B(0.56, 0.4, 0.48, wall, 0, 0.24, 0),
+      [-0.2, 0, 0.2].flatMap(x => [0.22, -0.22].map(z => F(0.1, 0.09, 0.08, wet, x, 0.48, z))),
+      // arched castle gate + tiny wooden drawbridge
+      F(0.18, 0.22, 0.05, ink, 0, 0.16, 0.24), CR(0.09, 0.09, 0.05, ink, 0, 0.27, 0.24, Math.PI / 2),
+      P(0.2, 0.22, DRIFT, 0, 0.055, 0.36),
+      // 4 tapered corner turrets with conical sand spires & bright flags
+      [[0.3, 0.25, CORAL], [-0.3, 0.25, TURQ], [0.3, -0.25, SUN], [-0.3, -0.25, HIBISCUS]].flatMap(([x, z, flag]) => [
+        CR(0.135, 0.16, 0.6, wet, x, 0.32, z), CO(0.165, 0.22, shade, x, 0.72, z),
+        CY(0.01, 0.01, 0.22, CREAM, x, 0.88, z), F(0.14, 0.08, 0.015, flag, x + 0.07, 0.94, z),
+      ]),
+      // central high tower + flag
+      CR(0.14, 0.16, 0.34, wall, 0, 0.56, 0), CO(0.16, 0.2, shade, 0, 0.82, 0), CY(0.012, 0.012, 0.26, CREAM, 0, 1.0, 0), F(0.18, 0.1, 0.018, CORAL, 0.09, 1.06, 0),
+      // seashells & plastic spade stuck in the moat
+      starfish(0.08, CORAL, -0.32, 0.05, 0.36, 0.4),
+      moved([CY(0.016, 0.016, 0.34, SUN, 0, 0.22, 0), F(0.1, 0.13, 0.02, TURQ, 0, 0.05, 0), TO(0.036, 0.012, SUN, 0, 0.41, 0)], 0.34, 0.04, 0.28, 0.15, 0.4, -0.35),
+    ];
+  },
+  bucket: () => [
+    sandMound(0.38, 0.06, 0.36, 0, 0.01, 0),
+    // ridged turquoise sand pail overflowing with wet sand
+    CR(0.27, 0.2, 0.42, TURQ, -0.06, 0.22, -0.02), place(new THREE.TorusGeometry(0.275, 0.025, 5, 14), mix(TURQ, WHITE, 0.25), -0.06, 0.42, -0.02, Math.PI / 2),
+    sandMound(0.24, 0.12, 0.24, -0.06, 0.42, -0.02),
+    place(new THREE.TorusGeometry(0.27, 0.016, 4, 14, Math.PI), CREAM, -0.06, 0.42, -0.02, 0.45),
+    // leaning coral spade + yellow rake + pink starfish & conch shell
+    moved([CY(0.018, 0.018, 0.42, CORAL, 0, 0.26, 0), F(0.12, 0.15, 0.025, CORAL, 0, 0.07, 0), TO(0.042, 0.014, CORAL, 0, 0.49, 0)], 0.26, 0.02, 0.08, 0.1, 0.2, -0.32),
+    moved([CY(0.016, 0.016, 0.4, SUN, 0, 0.24, 0), F(0.18, 0.03, 0.03, SUN, 0, 0.05, 0), [-0.07, -0.02, 0.03, 0.08].map(x => F(0.018, 0.06, 0.02, SUN, x, 0.02, 0.03))], -0.32, 0.02, 0.14, 0.2, -0.4, 0.28),
+    starfish(0.11, HIBISCUS, 0.18, 0.03, 0.28, 0.8),
+    O(0.09, 0.065, 0.07, hex('#ffccd8'), -0.14, 0.06, 0.3, 0, 0.5), CO(0.055, 0.12, hex('#ff9fb6'), -0.05, 0.06, 0.32, 0, 0, -Math.PI / 2),
+  ],
+  tiki: () => {
+    const wood = hex('#8c5634'), dark = hex('#5e361e'), inlay = TURQ;
+    return [
+      CR(0.32, 0.38, 0.12, hex('#8f949e'), 0, 0.06, 0),
+      // carved totem column with bold face, glowing turquoise eyes & grin
+      CR(0.24, 0.28, 1.08, wood, 0, 0.62, 0),
+      [0.32, 0.94].map(y => place(new THREE.TorusGeometry(0.255, 0.024, 4, 12), dark, 0, y, 0, Math.PI / 2)),
+      // stern tribal brow, eyes, carved nose & toothy grin
+      F(0.42, 0.1, 0.16, dark, 0, 0.96, 0.18),
+      [1, -1].map(k => [O(0.075, 0.055, 0.05, inlay, k * 0.11, 0.86, 0.23, 0, 0, -k * 0.25), S(0.026, 0.03, 0.02, SUN, k * 0.11, 0.86, 0.265)]),
+      F(0.1, 0.2, 0.12, mix(wood, SAND, 0.2), 0, 0.74, 0.24),
+      F(0.34, 0.16, 0.08, dark, 0, 0.54, 0.23), [-0.11, -0.04, 0.04, 0.11].map(x => F(0.05, 0.11, 0.09, CREAM, x, 0.54, 0.24)),
+      // leafy crown & bright hibiscus blossoms
+      Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3; return again(place(new THREE.ConeGeometry(0.07, 0.34, 4), i % 2 ? PALM : PALMLIGHT, 0, 0.16, 0), Math.cos(a) * 0.14, 1.14, Math.sin(a) * 0.14, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45); }),
+      hibiscus(0.11, HIBISCUS, 0.22, 1.08, 0.14, -0.4, 0.5), hibiscus(0.1, SUN, -0.22, 1.06, 0.14, -0.4, -0.5),
+    ];
+  },
+  lounger: () => [
+    moved([
+      // slatted driftwood deckchair frame & striped turquoise-cream canvas sling
+      [1, -1].map(k => [rod([-0.34, 0.18, k * 0.26], [0.36, 0.18, k * 0.26], 0.026, DRIFT), rod([-0.24, 0.18, k * 0.26], [-0.46, 0.62, k * 0.26], 0.024, DRIFT), CY(0.022, 0.022, 0.18, DRIFTDARK, 0.28, 0.09, k * 0.25), CY(0.022, 0.022, 0.18, DRIFTDARK, -0.26, 0.09, k * 0.25)]),
+      Array.from({ length: 5 }, (_, i) => F(0.56, 0.03, 0.095, i % 2 ? CREAM : TURQ, 0.04, 0.2, (i - 2) * 0.098)),
+      Array.from({ length: 5 }, (_, i) => again(F(0.46, 0.03, 0.095, i % 2 ? CREAM : TURQ, 0, 0, (i - 2) * 0.098), -0.34, 0.4, 0, 0, 0, -0.95)),
+      // sunglasses left on the seat
+      [-0.055, 0.055].map(z => O(0.045, 0.02, 0.045, ink, 0.14, 0.23, z)), F(0.02, 0.015, 0.05, SUN, 0.14, 0.23, 0),
+    ], -0.06, 0, 0.04, 0, 0.35),
+    // retro red-and-white beach cooler beside the chair
+    B(0.32, 0.24, 0.24, CORAL, 0.3, 0.13, -0.26, 0, -0.2), B(0.34, 0.06, 0.26, CREAM, 0.3, 0.26, -0.26, 0, -0.2),
+  ],
+  surfstack: () => [
+    sandMound(0.42, 0.07, 0.34, 0, 0.01, 0),
+    // driftwood rack posts + two upright painted surfboards planted in the sand!
+    [-0.36, 0.36].map(x => CY(0.035, 0.045, 0.88, DRIFT, x, 0.44, -0.14)),
+    rod([-0.38, 0.72, -0.14], [0.38, 0.72, -0.14], 0.03, DRIFTDARK),
+    moved(standingBoard(0, 0.56, -0.1, -0.14), -0.19, 0.66, 0.05),
+    moved(standingBoard(1, 0.52, 0.12, -0.16), 0.19, 0.62, 0.07),
+    hibiscus(0.1, HIBISCUS, -0.34, 0.76, -0.08, -0.3, 0), hibiscus(0.09, SUN, 0.34, 0.76, -0.08, -0.3, 0),
+  ],
+  tidepool: () => {
+    const stone = hex('#8d97a4'), dark = hex('#636d7a');
+    return [
+      D(0.42, 0.36, mix(TURQ, CREAM, 0.25), 0, 0.018, 0, 0, 8), D(0.3, 0.25, TEAL, 0, 0.024, 0, 0, 8),
+      [[-0.34, 0.12, 0.22], [0.32, 0.18, 0.24], [0.05, -0.28, 0.26], [-0.24, -0.24, 0.18], [0.34, -0.14, 0.16]].map(([x, z, r], i) => R(r, i % 2 ? stone : dark, x, r * 0.42, z, i, i * 0.7)),
+      starfish(0.11, CORAL, -0.04, 0.032, 0.08, 0.3),
+      // sea-anemone / coral sprig & pearl shell
+      [0, 1, 2].map(i => CO(0.03, 0.16, HIBISCUS, 0.14 + Math.cos(i * 2.1) * 0.04, 0.1, -0.08 + Math.sin(i * 2.1) * 0.04, 0.2, i * 2.1)),
+      O(0.075, 0.035, 0.075, hex('#ffe0e8'), -0.16, 0.04, -0.06), S(0.028, 0.028, 0.028, CREAM, -0.16, 0.06, -0.06),
+    ];
+  },
+  beachpost: () => [
+    sandMound(0.22, 0.05, 0.24, 0, 0.01, 0),
+    [0.34, -0.34].map(z => [CY(0.05, 0.065, 0.58, DRIFT, 0, 0.29, z), CY(0.055, 0.055, 0.05, CREAM, 0, 0.56, z)]),
+    bend(0.022, 0.022, (p, t) => p.set(0, 0.46 - Math.sin(t * Math.PI) * 0.13, lerp(-0.5, 0.5, t)), new V3(1, 0, 0), hex('#e8d2a0'), hex('#d1b37c')),
+  ],
+  dunebush: () => [
+    sandMound(0.55, 0.18, 0.44, 0, 0.04, 0),
+    Array.from({ length: 11 }, (_, i) => { const a = i * 2.4, r = 0.1 + (i % 4) * 0.1; return place(new THREE.ConeGeometry(0.025, 0.34 + (i % 3) * 0.12, 3), i % 2 ? PALM : PALMLIGHT, Math.cos(a) * r, 0.24, Math.sin(a) * r * 0.8, 0.2, a); }),
+    hibiscus(0.085, HIBISCUS, 0.16, 0.26, 0.18, -0.7, 0.3), hibiscus(0.075, SUN, -0.2, 0.24, 0.14, -0.7, -0.4),
+  ],
+  beachpiling: () => [
+    [[-0.16, 0.72], [0.04, 0.92], [0.22, 0.64]].map(([x, h]) => [CR(0.065, 0.078, h, DRIFTDARK, x, h / 2 - 0.48, -0.46), CR(0.07, 0.07, 0.04, FOAM, x, h - 0.48, -0.46)]),
+    place(new THREE.TorusGeometry(0.22, 0.024, 4, 12).scale(1, 1, 0.55), hex('#e8d2a0'), 0.03, 0.02, -0.46, Math.PI / 2),
+    // tiny resting seagull on the tallest post
+    moved([O(0.09, 0.07, 0.07, CREAM, 0, 0.06, 0), O(0.055, 0.055, 0.055, CREAM, 0.07, 0.13, 0), CO(0.016, 0.06, orange, 0.13, 0.125, 0, 0, 0, -Math.PI / 2), O(0.07, 0.035, 0.08, steel, -0.02, 0.07, 0)], 0.04, 0.46, -0.46, 0, 0.5),
+  ],
+  buoy: () => [
+    D(0.32, 0.32, FOAM, 0, -0.39, 0, 0, 8), CR(0.22, 0.26, 0.24, CORAL, 0, -0.3, 0), CR(0.24, 0.24, 0.06, CREAM, 0, -0.24, 0),
+    [0, 1, 2].map(i => { const a = i * Math.PI * 2 / 3; return rod([Math.cos(a) * 0.14, -0.18, Math.sin(a) * 0.14], [0, 0.34, 0], 0.018, CORAL); }),
+    S(0.065, 0.08, 0.065, SUN, 0, 0.38, 0),
+  ],
+  sailboat0: () => sailboat(0), sailboat1: () => sailboat(1),
+  cabana0: () => cabana(0), cabana1: () => cabana(1), cabana2: () => cabana(2),
+  lifeguardtower: lifeguardTower, tikibar: tikiBar,
+  island0: seaIsland(0), island1: seaIsland(1), island2: seaIsland(2),
+  lighthouse: beachLighthouse, surfshack: surfShack,
+  beachcoop: () => [
+    PROPS.coop(),
+    // thatched golden beach roof eaves, festive tiki bunting, lifebuoy & mini surfboard
+    [1, -1].map(s => F(1.48, 0.11, 1.66, hex('#e2b65e'), s * 0.52, 1.82, 0, 0, 0, -s * 0.6)),
+    Array.from({ length: 7 }, (_, i) => { const t = (i - 3) / 3; return S(0.055, 0.06, 0.055, [CORAL, SUN, TURQ, HIBISCUS][i % 4], t * 0.92, 1.98 - Math.abs(t) * 0.62, 0.84); }),
+    place(new THREE.TorusGeometry(0.18, 0.05, 5, 12), CORAL, -0.62, 0.92, 0.69), place(new THREE.TorusGeometry(0.182, 0.025, 4, 8), CREAM, -0.62, 0.92, 0.695),
+    hibiscus(0.12, HIBISCUS, 0.64, 1.05, 0.68, 0, 0), hibiscus(0.1, SUN, 0.72, 0.86, 0.68, 0, 0),
+    moved(standingBoard(1, 0.46, 0.14, -0.14), 1.02, 0.72, 0.56),
+  ],
+};
+
+let beachRig = null, beamMat = null;
+function beachland() {
+  beachRig = null;
+  for (const row of rows) {
+    const { i } = row, past = i - finishRow, before = rowAt(i - 1), after = rowAt(i + 1), outer = row.outerProps = [];
+    if (row.type === 'water') {
+      for (const s of [1, -1]) {
+        outer.push({ key: 'beachpiling', x: s * 7.4 });
+        if (row.pads) {
+          const n = (i * 5 + (s > 0 ? 2 : 0) + 60) % 4;
+          if (n === 0 || n === 2) outer.push({ key: `sailboat${(i + (s > 0 ? 1 : 0)) % 2}`, x: s * (10.4 + (i % 3) * 1.35) });
+          else outer.push({ key: 'buoy', x: s * (9.4 + (i % 2) * 2.2) });
+        }
+      }
+      continue;
+    }
+    if (row.type !== 'grass' || past > 15) continue;
+    // frothy wet-sand surf shoreline wherever sand meets the lagoon
+    for (const [next, side] of [[before, 1], [after, -1]]) if (next && next.type === 'water') {
+      row.group.add(freeze(model(`beachfoam${side}`, () => [
+        F(70, 0.38, 0.09, WETSAND, 0, -0.22, side * 0.5),
+        Array.from({ length: 30 }, (_, j) => D(0.32 + (j * 5 % 4) * 0.08, 0.1 + (j * 3 % 3) * 0.03, j % 4 ? FOAM : mix(TURQ, FOAM, 0.55), j * 1.16 - 17.2 + (j * 7 % 5) * 0.06, 0.012, side * 0.44, 0, 6)),
+      ], { cast: false })));
+    }
+    const dunes = (from, to, s) => { for (let k = 0, x = from; x < Math.min(to, 16.5); k++, x += 1.35 + (k * 5 + i * 3 + 90) % 4 * 0.24) { const n = (k * 7 + i * 5 + (s > 0 ? 3 : 0) + 100) % 11; if (!outer.some(p => p.wide && Math.abs(p.x - s * x) < 1.9)) outer.push({ key: n < 2 ? 'tallpalm' : n < 4 ? 'dunebush' : n === 4 ? 'palm' : n === 5 ? 'umbrella' : n === 6 ? 'lounger' : n === 7 ? 'surfstack' : n === 8 ? 'tiki' : n === 9 ? 'castle' : 'tidepool', x: s * x }); } };
+    if (past > 4 && past < 11) { for (const s of [1, -1]) dunes(past < 6 ? 8.2 : 5.0, 17, s); if (past > 5 && past % 2 === 0) for (let x = -3.4; x <= 3.4; x += 2.25) outer.push({ key: Math.abs(x) < 1.5 ? 'dunebush' : 'palm', x }); continue; }
+    if (past === 11) { for (let k = -3; k <= 3; k++) outer.push({ key: k === 0 ? 'tikibar' : k % 2 ? `cabana${(k + 6) % 3}` : 'tallpalm', x: k * 2.75, wide: true }); continue; }
+    if (past > 11) { if (past === 14) for (let k = -2; k <= 2; k++) outer.push({ key: `island${(k + 6) % 3}`, x: k * 5.8, wide: true }); for (const s of [1, -1]) dunes(s > 0 ? 0.6 : 1.2, 16.5, s); continue; }
+    for (const s of [1, -1]) {
+      const n = (i * 3 + (s > 0 ? 1 : 0) + 40) % 5;
+      if (i >= 0 && past < 1 && (n === 1 || n === 3) || i === -3) {
+        const x = s * (9.2 + (i * 5 + 70) % 3 * 0.45);
+        const hut = n === 3 && (i + (s > 0 ? 1 : 0)) % 3 === 0 ? 'lifeguardtower' : n === 3 && (i + (s > 0 ? 1 : 0)) % 3 === 1 ? 'tikibar' : `cabana${(i + (s > 0 ? 1 : 0) + 9) % 3}`;
+        outer.push({ key: hut, x, wide: true });
+      }
+      if (past < 1) outer.push({ key: 'beachpost', x: s * 6.75 });
+      dunes(7.6, 16.5, s);
+    }
+    // scuttling little sandpipers that hop and flutter off when you step close
+    if (i > 0 && past < 0 && i % 2 === 1) row.beachlings = [0, 1].map(k => ((i * 13 + k * 19) % 11) - 5).filter((x, k, all) => !row.blocked.has(x) && all.indexOf(x) === k && !row.picks.some(p => p.x === x)).slice(0, 2).map((x, k) => { const bird = model('sandpiper', SANDPIPER, { cast: false }); Object.assign(bird, { home: x + 0.18, off: -1, k: i + k * 3 }); bird.position.set(bird.home, 0, -0.14); row.group.add(bird); return bird; });
+  }
+  // Finish-line spinning lighthouse beacon beam + a pair of soaring coastal gulls
+  const rig = new THREE.Group(); rig.position.z = -finishRow; levelRoot.add(rig);
+  beamMat ??= new THREE.MeshBasicMaterial({ color: SUN, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide });
+  const beam = new THREE.Group(); beam.position.set(-5, 3.55, -3);
+  for (const s of [1, -1]) { const cone = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4.2, 8, 1, true), beamMat); cone.rotation.z = s * Math.PI / 2; cone.position.x = s * 2.15; beam.add(cone); }
+  rig.add(beam);
+  const birds = [0, 1].map(k => { const g = model('soargull', () => [O(0.14, 0.08, 0.08, CREAM, 0, 0, 0), CO(0.02, 0.08, orange, 0.17, 0, 0, 0, 0, -Math.PI / 2), [1, -1].map(s => [F(0.14, 0.02, 0.34, CREAM, 0, 0.03, s * 0.2, s * 0.22), F(0.12, 0.018, 0.22, steel, -0.04, 0.06, s * 0.44, -s * 0.18)])], { cast: false }); g.scale.setScalar(0.95 + k * 0.15); rig.add(g); return g; });
+  beachRig = { rig, beam, birds };
+}
+function beachfolk(row, dt) {
+  row.beachlings?.forEach(bird => {
+    const t = clock * 2.4 + bird.k * 2.1;
+    if (bird.off < 0 && state === 'playing' && phase !== 'clear' && Math.abs(me.row - row.i) <= 1 && Math.abs(me.x - bird.home) < 1.9) {
+      bird.off = 0; bird.way = Math.sign(bird.home - me.x) || 1;
+      for (let i = 0; i < 5; i++) bits.add(bird.home + fx(0.15, -0.15), 0.04, -row.i - 0.14 + fx(0.15, -0.15), fx(1, -1), fx(2, 0.8), fx(1, -1), SAND, fx(0.5, 0.3), fx(0.7, 0.4));
+      sound(1450, 0.07, 'sine', 1950, 0.04);
+    }
+    if (bird.off >= 0) {
+      bird.off += dt; const u = bird.off; bird.visible = u < 2.2;
+      bird.position.set(bird.home + bird.way * u * (1.5 + u * 1.8), u * 1.4 + u * u * 0.8, -0.14 - u * 0.7);
+      bird.rotation.set(0, bird.way > 0 ? 0.25 : Math.PI - 0.25, 0.3 + Math.sin(clock * 28 + bird.k) * 0.18);
+    } else {
+      const dart = Math.sin(t * 0.7) * 0.26, peck = Math.max(0, Math.sin(t * 1.9)) ** 8;
+      bird.position.set(bird.home + dart, Math.abs(Math.sin(t * 4)) * 0.03, -0.14);
+      bird.rotation.set(0, Math.cos(t * 0.7) > 0 ? 0 : Math.PI, -peck * 0.65);
+    }
+  });
+}
+function beachShow() {
+  if (!beachRig) return;
+  const { rig, beam, birds } = beachRig;
+  rig.visible = finishRow <= shownMaxRow + 2; if (!rig.visible) return;
+  beam.rotation.y = clock * 1.15;
+  birds.forEach((b, k) => {
+    const a = clock * (0.42 + k * 0.12) + k * 3.1, rx = 5.4 - k * 1.2, rz = 2.1 + k * 0.6;
+    b.position.set(-1.5 + Math.cos(a) * rx, 4.9 + k * 0.65 + Math.sin(clock * 2.1 + k * 2) * 0.22, -3.5 + Math.sin(a) * rz);
+    b.rotation.set(Math.sin(clock * 5 + k) * 0.08, -a - Math.PI / 2, -0.22);
+  });
+}
+
 // ---- The volcanoes: one shape shared by the rock and the lava that runs down it -----------------
 const LAVA = [-1.05, -0.2, 0.62, 1.75, -2.3], PEAK = 2.55;       // the way each stream sets off, as an angle from the front
 const turnTo = (a, b) => { const d = a - b; return d - Math.round(d / (Math.PI * 2)) * Math.PI * 2; };
@@ -2003,7 +2465,8 @@ const THINGS = {
   crab: { len: 1.5, wobble: true, sideways: true, by: 'a crab with places to be', parts: () => crabBody(red)(), legs: [1, -1].flatMap(k => [
     [k * 0.36, 0.36, 0, k > 0 ? 0 : Math.PI, () => crabLegs(red, k)(), 0.2],
     [k * CLAW[0], CLAW[1], CLAW[2], k > 0 ? 1 : 2.4, () => crabClaw(red, k)(), 0.16, [[k * PINCER[0], PINCER[1], PINCER[2], () => crabPincer(red, k)(), k]]]]) },
-  ball: { len: 1.2, roll: 0.6, by: 'a giant beach ball', parts: () => [red, white, blu, white, yel, white].map((col, i) => place(new THREE.SphereGeometry(0.6, 4, 12, i * Math.PI / 3, Math.PI / 3), col, 0, 0, 0, Math.PI / 2)) },
+  ball: { len: 1.2, styles: 2, roll: 0.6, by: 'a giant beach ball', parts: beachBall },
+  surfvan: { len: 2.3, styles: 2, by: 'a groovy surfer van', parts: surfVan, wheels: [1, -1].flatMap(k => [0.72, -0.7].map(x => [x, 0.25, k * 0.37, 0.25, 0.15, CREAM])) },
   plow: { len: 2.3, spray: true, by: 'a very chilly snowplow', parts: snowplow, wheels: [1, -1].flatMap(k => [0.46, -0.6].map(x => [x, 0.27, k * 0.36, 0.27, 0.17])) },
   penguin: { len: 1.5, styles: 3, wobble: true, by: 'a sledding penguin', parts: sledger },
   snowball: { len: 1.3, roll: 0.65, by: 'a snowball. A BIG one', parts: bigSnowball },
@@ -2079,19 +2542,19 @@ const PADS = {
       [[8, 0.17, 1.05, pink], [6, 0.14, 0.55, pale]].map(([n, l, lean, tone]) => Array.from({ length: n }, (_, i) => again(Q(0.05, l, tone, white, 0, 0, 0, lean), 0.27, 0.02, -0.22, 0, i / n * Math.PI * 2 + lean))), O(0.045, 0.05, 0.045, yel, 0.27, 0.07, -0.22)];
   },
   crate,
-  ring: () => [TO(0.33, 0.15, c('red', 0.15), 0, -0.1, 0, Math.PI / 2), CY(0.3, 0.3, 0.06, white, 0, -0.06, 0), [0, 1, 2, 3].map(i => B(0.14, 0.31, 0.34, white, Math.cos(i * 1.57 + 0.78) * 0.33, -0.1, Math.sin(i * 1.57 + 0.78) * 0.33, 0, -i * 1.57 + 0.78))],
+  ring: lifeRing,
   ice: icePad, pretzel: breadboard,
   satellite: satPad,
 };
 
 // ---- Scenery -----------------------------------------------------------------------------------
 const tree = (a, b) => [CY(0.1, 0.13, 0.5, brown, 0, 0.25, 0), B(0.82, 0.5, 0.82, a, 0, 0.7, 0), B(0.58, 0.4, 0.58, b, 0, 1.1, 0)];
-const palm = () => [0, 1, 2, 3].map(i => CY(0.08, 0.11, 0.4, i % 2 ? brown : c('yellow', -0.4), i * i * 0.02, 0.2 + i * 0.36, 0, 0, 0, -i * 0.08)).concat([0, 1, 2, 3, 4, 5].map(i => _ellipsoid(_spheres[0], 0.42, 0.05, 0.14, i % 2 ? grn : leaf, 0.2 + Math.cos(i * 1.05) * 0.36, 1.5, -Math.sin(i * 1.05) * 0.36, 0, i * 1.05, -0.35)), [S(0.1, 0.1, 0.1, brown, 0.3, 1.4, 0.1), S(0.1, 0.1, 0.1, brown, 0.1, 1.4, 0.1)]);
 const rock = (a, snow) => [R(0.4, a, 0, 0.22, 0, 0.3, 0.4), R(0.24, mix(a, BLACK, 0.15), 0.28, 0.14, 0.2), snow ? S(0.3, 0.12, 0.3, snow, 0, 0.52, 0) : []];
 
 const PROPS = {
   ...ALPINE,
   ...MOON,
+  ...BEACH,
   tree: () => farmTree(c('green', -0.45), c('green', 0.02)),
   apple: () => [farmTree(c('green', -0.38), c('green', 0.14)), [[0.2, 0.86, 0.37], [-0.16, 1.02, 0.35], [-0.42, 0.82, 0.25], [0.46, 0.88, 0.2], [0.05, 0.7, 0.36], [0.22, 1.22, 0.23], [-0.2, 1.3, 0.12], [-0.05, 0.86, 0.44], [0.36, 1.05, -0.12], [-0.4, 1.0, -0.1]].map(p => S(0.065, 0.065, 0.065, red, ...p)), [[0.42, 0.05, 0.28], [-0.3, 0.05, 0.4]].map(p => S(0.055, 0.055, 0.055, red, ...p))],
   blossom: () => [farmTree(new THREE.Color('#e88fa8'), new THREE.Color('#ffe3e8')), Array.from({ length: 9 }, (_, i) => F(0.07, 0.012, 0.05, new THREE.Color('#ffc4d0'), Math.sin(i * 2.4) * (0.2 + i * 0.035), 0.012, Math.cos(i * 2.4) * (0.2 + i * 0.035), 0, i))],
@@ -2144,9 +2607,6 @@ const PROPS = {
     pill(0.44, 0.13, 0.2, bun, 0.1, 0.71, 0.08), pill(0.5, 0.1, 0.09, hex('#b5432e'), 0.1, 0.785, 0.08), Array.from({ length: 9 }, (_, i) => S(0.026, 0.016, 0.02, PETAL, -0.08 + i * 0.045, 0.835, 0.08 + (i % 2 - 0.5) * 0.05)), [['#e4342e', -0.24], ['#ffd23f', -0.33]].map(([tone, x]) => [CR(0.028, 0.032, 0.12, hex(tone), x, 0.71, 0.14), CO(0.02, 0.05, hex(tone), x, 0.79, 0.14)])]; },
   citytree: () => [F(0.7, 0.03, 0.7, hex('#6b4a33'), 0, 0.015, 0), [1, -1].map(k => [[0.16, 0.28].map(y => [F(0.74, 0.02, 0.02, ink, 0, y, k * 0.36), F(0.02, 0.02, 0.74, ink, k * 0.36, y, 0)]), [-2, -1, 0, 1, 2].map(i => [F(0.018, 0.32, 0.018, ink, i * 0.18, 0.16, k * 0.36), F(0.018, 0.32, 0.018, ink, k * 0.36, 0.16, i * 0.18)])]), [[-0.2, '#ff7f92'], [0.05, '#ffd23f'], [0.22, '#ffffff']].map(([x, tone]) => [billow(0.09, 0.7, LEAFY, SPRING, x, 0.08, 0.2), S(0.035, 0.035, 0.035, hex(tone), x, 0.17, 0.23)]), farmTree(c('green', -0.42), c('green', 0.08), 0.92)],
   ...Object.fromEntries([0, 1, 2].flatMap(n => [[`brownstone${n}`, () => brownstone(n)], [`walkup${n}`, () => walkup(n)], [`glasshouse${n}`, () => glasshouse(n % 2)], [`deco${n}`, () => deco(n % 2)]])), loft, billboard: billboardHouse, ...Object.fromEntries(Object.keys(SHOPS).map(name => [`shop${name}`, () => shop(name)])),
-  palm, umbrella: () => [CY(0.03, 0.03, 1.2, white, 0, 0.6, 0), CO(0.62, 0.36, red, 0, 1.25, 0), CO(0.36, 0.22, white, 0, 1.36, 0), B(0.5, 0.05, 0.8, c('cyan', 0.2), 0.05, 0.03, 0)],
-  castle: () => [B(0.6, 0.4, 0.5, c('yellow', -0.12), 0, 0.2, 0), [[0.32, 0.26], [-0.32, 0.26], [0.32, -0.26], [-0.32, -0.26]].flatMap(([x, z]) => [CY(0.14, 0.16, 0.6, c('yellow', -0.05), x, 0.3, z), CO(0.17, 0.2, c('yellow', -0.25), x, 0.7, z)]), CY(0.015, 0.015, 0.4, ink, 0, 0.6, 0), B(0.2, 0.12, 0.02, red, 0.1, 0.74, 0)],
-  bucket: () => [CY(0.28, 0.2, 0.42, blu, 0, 0.21, 0), CY(0.25, 0.25, 0.06, c('yellow', -0.1), 0, 0.42, 0), TO(0.25, 0.02, white, 0, 0.45, 0, 0.4), CY(0.02, 0.02, 0.5, red, 0.4, 0.2, 0.1, 0, 0, 0.3)],
   pine: () => fir(1, 1.15, 4), tallpine: () => fir(1.22, 2.0, 5, 1), youngpine: () => fir(0.72, 0.7, 3, 2, hex('#35877c'), hex('#6cc09a')), frosttree: () => farmTree(hex('#86aede'), hex('#f6fbff'), 1.05), snowbank: () => [heap(0.5, 0.2, 0.34, 0, 0, 0), heap(0.28, 0.13, 0.22, 0.34, 0, 0.14)], icespires: () => [crystals(), heap(0.34, 0.09, 0.3, 0, 0, 0)],
   cabin0: () => cabin(0), cabin1: () => cabin(1), cabin2: () => cabin(2), peak0: peak(0), peak1: peak(1), peak2: peak(2), lanternpost: lanternPost, grandigloo: grandIgloo, icepalace: icePalace,
   snowman: () => [heap(0.36, 0.3, 0.35, 0, 0.26, 0), heap(0.265, 0.24, 0.26, 0, 0.7, 0), heap(0.205, 0.2, 0.2, 0, 1.05, 0), CO(0.045, 0.26, orange, 0, 1.05, 0.29, Math.PI / 2), [1, -1].map(k => [O(0.028, 0.034, 0.02, ink, k * 0.075, 1.12, 0.175), O(0.04, 0.025, 0.015, hex('#ffb3bd'), k * 0.12, 1.02, 0.165)]), [-2, -1, 0, 1, 2].map(i => S(0.015, 0.015, 0.012, ink, i * 0.035, 0.95 + i * i * 0.008, 0.185)), [0.62, 0.74].map(y => S(0.028, 0.028, 0.02, ink, 0, y, 0.255)),
@@ -2179,7 +2639,6 @@ const PROPS = {
   // The big thing to find behind each finish line.
   barn: farmBarn, windmill, millsails,
   skyscraper: eggTower, liberhen,
-  lighthouse: () => [0, 1, 2, 3, 4].map(i => CY(0.75 - i * 0.08, 0.83 - i * 0.08, 0.75, i % 2 ? white : red, 0, 0.38 + i * 0.75, 0)).concat([CY(0.6, 0.6, 0.1, ink, 0, 3.8, 0), CY(0.3, 0.3, 0.5, c('yellow', 0.4), 0, 4.1, 0), CO(0.48, 0.5, red, 0, 4.6, 0)]),
   volcano: () => {
     const ash = mix(brown, BLACK, 0.5), clay = c('orange', -0.6), moss = c('green', -0.42), char = mix(ink, brown, 0.35), rough = (a, t) => Math.sin(a * 13 + t * 21) * 0.5 + Math.sin(a * 5 - t * 13) * 0.5;
     return [
@@ -2406,8 +2865,8 @@ const WORLDS = [
     block: ['bale', 'tree', 'apple', 'pumpkin', 'scarecrow', 'barrow', 'milkcans', 'sunflowers'], outer: ['tree', 'apple', 'tree', 'bale'], cars: ['tractor', 'pickup', 'hay'], ride: 'log', pad: 'lily', landmark: 'barn', beside: 'windmill', farm: true, train: red, air: { color: c('yellow', 0.5), vy: 0.15, size: 0.09 }, root: 262, tempo: 0.19 },
   { name: 'Cluck York City', hint: 'Honk honk! Look both ways!', city: true, ground: [hex('#d3cbbd'), hex('#c8bfb0')], road: hex('#4b4f5b'), dash: yel, water: hex('#3c7fb0'), sky: hex('#a8d4f0'), fleck: grey,
     block: ['hydrant', 'bin', 'hotdog', 'citytree', 'mailbox', 'papers', 'bench', 'planter'], outer: ['streetlamp', 'streetlamp', 'streetlamp'], wide: true, cars: ['taxi', 'bus', 'icecream'], ride: 'barge', pad: 'crate', landmark: 'skyscraper', beside: 'liberhen', train: steel, air: { color: white, vy: -0.4, size: 0.08 }, root: 220, tempo: 0.17 },
-  { name: 'Beaky Beach', hint: 'Watch for shadows — the seagulls want fries!', gulls: true, ground: [c('yellow', 0.35), c('yellow', 0.26)], road: c('yellow', -0.22), dash: c('yellow', 0.2), water: mix(c('cyan', 0.2), c('blue'), 0.25), sky: c('cyan', 0.5), fleck: white,
-    block: ['umbrella', 'castle', 'bucket', 'palm'], outer: ['palm', 'umbrella', 'palm', 'castle'], cars: ['buggy', 'crab', 'ball'], ride: 'surfboard', pad: 'ring', landmark: 'lighthouse', train: c('cyan'), air: { color: white, vy: 0.1, size: 0.07 }, root: 294, tempo: 0.2 },
+  { name: 'Beaky Beach', hint: 'Watch for shadows — the seagulls want fries!', beach: true, gulls: true, ground: [hex('#f7df9c'), hex('#eed082')], road: hex('#cf9f63'), dash: hex('#fff4d6'), water: hex('#1fa3c9'), sky: hex('#8ce0fa'), fleck: white,
+    block: ['palm', 'umbrella', 'castle', 'bucket', 'tiki', 'lounger', 'surfstack', 'tidepool'], outer: ['palm', 'umbrella', 'tallpalm', 'dunebush'], cars: ['buggy', 'crab', 'ball', 'surfvan'], ride: 'surfboard', pad: 'ring', landmark: 'lighthouse', beside: 'surfshack', train: c('cyan'), air: { color: hex('#fff8dc'), vy: 0.12, size: 0.08 }, root: 294, tempo: 0.2 },
   { name: 'Frosty Feathers', hint: 'Giant footprints? Watch for Yetis & Mammoths!', frost: true, yeti: true, ground: [hex('#e0ebfa'), hex('#d3e2f6')], road: hex('#94abd0'), dash: white, water: hex('#22709f'), sky: hex('#bcd8f3'), fleck: mix(white, c('cyan'), 0.4),
     block: ['pine', 'snowman', 'iceblock', 'snowrock', 'firewood', 'icelantern', 'skis', 'holly'], outer: ['pine', 'pine', 'snowrock'], cars: ['plow', 'penguin', 'snowball', 'dogsled'], ride: 'floe', pad: 'ice', landmark: 'grandigloo', beside: 'icepalace', train: grn, air: { color: white, vy: -1.3, size: 0.2 }, root: 330, tempo: 0.18 },
   { name: 'Cluckassic Park', hint: 'Eyes on the sky — watch for pterodactyl shadows!', ptero: true, ground: [mix(c('green', -0.5), c('cyan', -0.5), 0.3), mix(c('green', -0.57), c('cyan', -0.57), 0.3)], road: mix(c('orange', -0.6), c('green', -0.6), 0.3), dash: c('green', -0.4), water: mix(c('green', -0.2), c('cyan', -0.1), 0.6), sky: c('green', -0.4), fleck: c('magenta', 0.1),
@@ -2670,6 +3129,7 @@ const JIM_THOUGHTS = ['Anybody seen a hen around here?', 'Is the delivery truck 
 const JIM_BEACH = ['Smell that sea air!', 'Now THIS is California.', 'Feathers: perfect. Nerves: not.', 'Crab for dinner? Maybe.', 'She must be here somewhere...'];
 const ALP_THOUGHTS = ['Is that a pretzel?', 'My lederhosen itch.', 'Who IS that singing?', 'Yodel-ay... ahem.', 'Smells like cheese.', 'Such fresh air!', 'Cuckoo? Where?'];
 const MOON_THOUGHTS = ['One small cluck...', 'Is it REALLY cheese?', 'My feathers feel light!', 'Look, Earth!', 'Did that cow just fly?', 'Beam me up!', 'Zero gravity, zero chill.'];
+const BEACH_THOUGHTS = ['Forgot my sunblock!', 'Sand in my feathers...', 'Watch out for that crab!', 'Surf’s up, cluck’s up!', 'Do gulls share fries?', 'Where’s my towel?'];
 const jim = () => CHICKENS[look.chicken].jim;
 const POOFS = ['POOF!', 'BA-GAWK!', 'SQUAWK!', 'FLOOF!', 'BOK BOK BOOM!', 'FEATHERS!'], SPLASHES = ['SPLOOSH!', 'BLUB BLUB!', 'SOGGY!', 'BA-GLUB!'];
 
@@ -2926,6 +3386,17 @@ function strip(type, i) {
       [0.25, -0.25].map(z => [P(70, 0.18, rut, 0, -0.044, z), Array.from({ length: 34 }, (_, j) => P(0.055, 0.15, tread, j * 1.04 - 17 + variant * 0.15, -0.04, z, j % 2 ? 0.45 : -0.45))]),
       Array.from({ length: 18 }, (_, j) => P(0.85, 0.055, j % 2 ? FOIL : PLASMA, j * 2.1 - 17.8, -0.039, -0.5)),
       scatter(8).map(([x, z], j) => D(0.16 + (j % 3) * 0.05, 0.12 + (j % 2) * 0.04, rut, x, -0.042, z * 0.55, 0, 6))]; }
+    if (world.beach && type === 'grass') { const base = world.ground[variant % 2], high = mix(base, WHITE, 0.32), dim = mix(base, WETSAND, 0.24); return [F(70, 0.6, 1.02, base, 0, -0.3, 0),
+      // wind-blown sand ripples
+      scatter(12).map(([x, z], j) => D(0.65 + (j % 4) * 0.22, 0.12 + (j % 3) * 0.035, j % 2 ? high : dim, x, 0.008, z * 0.78, 0, 8)),
+      // bare beach footprints & tiny pastel seashells
+      Array.from({ length: 10 }, (_, j) => { const x = (variant * 4.3 - 8.8) + j * 0.28, z = Math.sin(j * 0.55 + variant) * 0.2 + (j % 2 ? 0.065 : -0.065); return D(0.065, 0.038, dim, x, 0.013, z, 0.15, 6); }),
+      scatter(16).map(([x, z], j) => D(0.055 + (j % 3) * 0.015, 0.045 + (j % 2) * 0.015, [CREAM, hex('#ffccd8'), CORAL, hex('#c4f0f5')][j % 4], -x, 0.015, -z, j, 5)),
+      scatter(10).map(([x, z], j) => place(new THREE.ConeGeometry(0.018, 0.1 + (j % 3) * 0.025, 3), j % 2 ? PALM : PALMLIGHT, x * 0.94, 0.04, z * 0.85, 0.15, j))]; }
+    if (world.beach && type === 'road') { const rut = mix(world.road, DRIFTDARK, 0.32), tread = mix(world.road, SAND, 0.35); return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0),
+      [0.25, -0.25].map(z => [P(70, 0.19, rut, 0, -0.044, z), Array.from({ length: 34 }, (_, j) => P(0.06, 0.16, tread, j * 1.04 - 17 + variant * 0.15, -0.04, z, j % 2 ? 0.5 : -0.5))]),
+      Array.from({ length: 18 }, (_, j) => P(0.85, 0.06, j % 2 ? CREAM : SAND, j * 2.2 - 18.2, -0.039, -0.5)),
+      scatter(12).map(([x, z], j) => D(0.07 + (j % 3) * 0.02, 0.055 + (j % 2) * 0.015, j % 3 ? CREAM : CORAL, x, -0.041, z > 0 ? 0.42 : -0.42, j, 5))]; }
     if (type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0), scatter(22).map(([x, z], j) => j % 3 ? F(0.07, 0.1, 0.07, mix(world.ground[0], BLACK, 0.15), x, 0.03, z) : F(0.1, 0.06, 0.1, world.fleck, x, 0.02, z))];
     if (type === 'road') return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), Array.from({ length: 18 }, (_, j) => P(0.8, 0.07, world.dash, j * 2.4 - 20.4, -0.04, -0.5)), scatter(10).map(([x, z]) => P(0.16, 0.1, mix(world.road, BLACK, 0.2), x, -0.042, z * 0.7))];
     if (world.city && type === 'rail') return [F(70, 0.5, 1.02, hex('#8d857d'), 0, -0.3, 0), Array.from({ length: 50 }, (_, j) => F(0.24, 0.05, 0.84, hex('#6b4c38'), j * 0.7 - 17, -0.035, 0)), [0.26, -0.26].map(z => [F(70, 0.06, 0.05, hex('#dfe5ea'), 0, 0.01, z), P(70, 0.12, hex('#5b5350'), 0, -0.024, z)]), [0.47, -0.47].map(z => [F(70, 0.07, 0.09, PETAL, 0, -0.01, z), Array.from({ length: 58 }, (_, j) => P(0.12, 0.096, ink, j * 0.6 - 17, 0.028, z))]), scatter(32).map(([x, z], j) => P(0.08, 0.07, hex(j % 2 ? '#a69e95' : '#746c65'), x, -0.04, z, j))];
@@ -2953,6 +3424,9 @@ function strip(type, i) {
     if (world.moon) return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0),
       scatter(10).map(([x, z], j) => D(0.9 + (j % 3) * 0.45, 0.18 + (j % 2) * 0.07, j % 2 ? hex('#2f225a') : hex('#1d3a58'), x, -0.395, z * 0.6, j * 0.3, 6)),
       scatter(36).map(([x, z], j) => P(j % 5 === 0 ? 0.11 : 0.055, j % 5 === 0 ? 0.11 : 0.055, [WHITE, FOIL, PLASMA, WHITE, NEON][j % 5], x, -0.386, z, j))];
+    if (world.beach) return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0),
+      scatter(12).map(([x, z], j) => D(0.85 + (j % 3) * 0.35, 0.14 + (j % 2) * 0.05, j % 2 ? hex('#38c5e3') : hex('#178cb5'), x, -0.394, z * 0.65, 0, 6)),
+      scatter(24).map(([x, z], j) => P(0.45 + (j % 3) * 0.2, 0.055, j % 3 ? FOAM : hex('#9eeaf9'), x, -0.388, z))];
     const waves = world.stars ? scatter(30).map(([x, z], j) => P(j % 4 ? 0.05 : 0.1, j % 4 ? 0.05 : 0.1, j % 3 ? white : yel, x, -0.388, z)) : scatter(20).map(([x, z], j) => P(0.35 + (j % 3) * 0.15, 0.045, mix(world.water, WHITE, 0.35), x, -0.39, z));
     if (world.frost) return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0), waves, scatter(22).map(([x, z], j) => D(0.07 + j % 4 * 0.028, 0.07 + j % 4 * 0.028, j % 3 ? SNOW : ICE, -x, -0.385, z, j, 5))];
     return [F(70, 0.2, 1.02, world.water, 0, -0.5, 0), waves];
@@ -3239,12 +3713,13 @@ function buildLevel(n) {
   skaters = []; if (world.frost) frostland();
   alm = null; if (world.alpine) almland();
   moonRig = null; if (world.moon) moonland();
+  beachRig = null; if (world.beach) beachland();
   // The coop, the landmark, and clear ground round them.
   for (const row of rows) if (row.i > finishRow && row.i < finishRow + 5) {
     row.innerProps = row.innerProps.filter(p => Math.abs(p.x) >= 9.5);
     row.outerProps = row.outerProps.filter(p => Math.abs(p.x) >= 9.5);
   }
-  const home = rowAt(finishRow + 2); freeze(put(home, world.frost ? 'frostcoop' : world.alpine ? 'alpcoop' : world.moon ? 'mooncoop' : 'coop', 0));
+  const home = rowAt(finishRow + 2); freeze(put(home, world.frost ? 'frostcoop' : world.alpine ? 'alpcoop' : world.moon ? 'mooncoop' : world.beach ? 'beachcoop' : 'coop', 0));
   plantThickets(); wakeVolcanoes();
   freeze(put(rowAt(finishRow + 3), world.landmark, -5)); freeze(put(rowAt(finishRow + 4), world.beside ?? world.landmark, 6));
   sails = null; if (world.farm) { sails = put(rowAt(finishRow + 4), 'millsails', 6); sails.position.set(6, 3.88, 0.38); }
@@ -3586,7 +4061,7 @@ function update(dt) {
     if (move) { if (!wanted && me.held > 0.3) me.held = 0.22; hop(...move); }
   }
   me.idle += dt; me.rest += dt;
-  if (me.idle > 6) { me.idle = 0; const list = world.alpine ? ALP_THOUGHTS : world.moon ? MOON_THOUGHTS : !jim() ? THOUGHTS : world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
+  if (me.idle > 6) { me.idle = 0; const list = world.alpine ? ALP_THOUGHTS : world.moon ? MOON_THOUGHTS : jim() ? (world.ride === 'surfboard' ? JIM_BEACH : JIM_THOUGHTS) : world.beach ? BEACH_THOUGHTS : THOUGHTS; say(list[Math.floor(fx(list.length))], me.x, 2.6, -me.row); bok(0.2); }
 
   // What is in the rows the chicken overlaps?
   for (const i of [Math.floor(me.row), Math.ceil(me.row)]) {
@@ -4109,6 +4584,7 @@ function draw(dt) {
   const maxRow = shownMaxRow = onTitle ? 24 : Math.ceil(focus + viewAhead + (phase === 'clear' ? 4 : 0));
   if (world.alpine) almShow(still ? 0 : dt, still);
   if (world.moon) moonShow();
+  if (world.beach) beachShow();
   for (const row of rows) {
     row.group.visible = row.i >= minRow && row.i <= maxRow;
     if (!row.group.visible) continue;
@@ -4119,6 +4595,7 @@ function draw(dt) {
     if (row.pigeons) flutterPigeons(row, still ? 0 : dt);
     if (world.frost || world.alpine) snowfolk(row, still ? 0 : dt);
     if (world.moon) moonfolk(row, still ? 0 : dt);
+    if (world.beach) beachfolk(row, still ? 0 : dt);
     if (row.type === 'road') for (const item of row.items) {
       const { mesh, thing } = item, x = itemX(row, item), vis = Math.abs(x) < viewHalfX + item.len * 0.5;
       mesh.visible = vis; if (!vis) continue;
