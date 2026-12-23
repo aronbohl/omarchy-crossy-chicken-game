@@ -6,6 +6,8 @@
 
 Hop across silly worlds in a silly hat. Mind the cows.
 
+**[Play in your browser →](https://aronbohl.github.io/omarchy-crossy-chicken-game/)**
+
 **Crossy Chicken** is a single-file 3D arcade hopper built with [three.js](https://threejs.org/) and Web Audio for **Omarchy Game Vibes**. Guide your chicken across busy roads, rivers, train tracks, and stampeding bull trails to make it home to the coop — adapting automatically to your desktop's Omarchy theme.
 
 ## Features
@@ -41,7 +43,11 @@ Hop across silly worlds in a silly hat. Mind the cows.
 | **M** | Mute / unmute sound |
 | **?** | Controls & credits |
 
-## Installation
+## Play & Installation
+
+### Browser (Any OS)
+
+Play directly at [aronbohl.github.io/omarchy-crossy-chicken-game](https://aronbohl.github.io/omarchy-crossy-chicken-game/) in Chrome, Edge, or Firefox (keyboard, mouse, or gamepad).
 
 ### Omarchy Menu
 
