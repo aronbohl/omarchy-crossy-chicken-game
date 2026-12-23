@@ -386,7 +386,13 @@ function place(geometry, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   return { geometry, color };
 }
 // A flat 12-triangle box for strips, flecks, dashes and background details.
-const F = (w, h, d, color, ...at) => place(new THREE.BoxGeometry(w, h, d), color, ...at);
+const _box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+function F(w, h, d, color, ...at) {                              // there are thousands of these, so each starts from a copy
+  const g = new THREE.BufferGeometry(), p = _box.attributes.position.array.slice();
+  for (let i = 0; i < p.length; i += 3) { p[i] *= w; p[i + 1] *= h; p[i + 2] *= d; }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(_box.attributes.normal.array.slice(), 3));
+  return place(g, color, ...at);
+}
 // A box with soft edges (2x2x2 subdivisions = 48 tris instead of 108).
 function B(w, h, d, color, ...at) {
   const g = new THREE.BoxGeometry(w, h, d, 2, 2, 2), p = g.attributes.position, n = g.attributes.normal, r = Math.min(0.07, Math.min(w, h, d) * 0.3);
@@ -416,7 +422,7 @@ function sculpt(geometry, shape, shade, ...at) {
   const colors = new Float32Array(p.count * 3), a = new V3(), b = new V3(), d = new V3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i); (shade.isColor ? shade : shade(v)).toArray(colors, i * 3);
-    shape(v); p.setXYZ(i, v.x, v.y, v.z); keys.push(`${Math.round(v.x * 2e4)},${Math.round(v.y * 2e4)},${Math.round(v.z * 2e4)}`);
+    shape(v); p.setXYZ(i, v.x, v.y, v.z); keys.push(Math.round(v.x * 2e4) + Math.round(v.y * 2e4) * 1048573 + Math.round(v.z * 2e4) * 8588861443);   // one number per spot: far quicker to look up than text
   }
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a); b.cross(d);
@@ -720,6 +726,176 @@ function farmland() {
   }
 }
 
+// ---- The city: brick by brick -------------------------------------------------------------------
+const hex = code => new THREE.Color(code);
+const GLYPHS = { A: '757555', B: '656566', C: '744447', D: '655556', E: '746447', G: '745557', H: '557555', I: '722227', K: '556655', L: '444447', N: '655555', O: '755557', P: '757444', R: '656655', S: '747117', T: '722222', U: '555557', X: '552255', Z: '712447', 9: '757117' };
+// Signwriting: chunky letters, three dots wide and six high, each row of dots written as one digit.
+const letters = (text, dot, color, ...at) => [...text].flatMap((ch, n) => [...GLYPHS[ch]].flatMap((bitsOf, row) => [4, 2, 1].flatMap((bit, col) => bitsOf & bit ? [again(F(dot * 1.02, dot * 1.02, dot * 0.7, color, (n * 4 + col - text.length * 2 + 1) * dot, (2.5 - row) * dot, 0), ...at)] : [])));
+const lit = n => hex(n % 5 === 0 ? '#ffe3a3' : n % 3 ? '#86b9d6' : '#6699bd');
+const panes = (w, h, d, frame, { cols = 3, side = 2, from = 0.36, floor = 0.48, pw = 0.27, ph = 0.29, z = 0, seed = 0 } = {}) => Array.from({ length: Math.floor((h - from + 0.12) / floor) }, (_, j) => { const y = from + j * floor; return [
+  Array.from({ length: cols }, (_, i) => { const x = (i - (cols - 1) / 2) * (w / cols) * 0.97; return [F(pw + 0.07, ph + 0.06, 0.03, frame, x, y, z + d / 2), F(pw, ph, 0.05, lit(i * 2 + j * 3 + seed), x, y, z + d / 2), F(pw + 0.1, 0.03, 0.08, frame, x, y - ph / 2 - 0.02, z + d / 2)]; }),
+  [1, -1].map(k => Array.from({ length: side }, (_, i) => { const q = (i - (side - 1) / 2) * (d / side) * 0.95; return [F(0.03, ph + 0.06, pw * 0.85 + 0.06, frame, k * w / 2, y, z + q), F(0.05, ph, pw * 0.85, lit(i * 3 + j * 2 + seed + k), k * w / 2, y, z + q)]; }))]; });
+const parapet = (w, h, d, wall, deck, z = 0) => [F(w - 0.02, 0.03, d - 0.02, deck, 0, h + 0.005, z), [1, -1].map(k => [F(w + 0.08, 0.16, 0.08, wall, 0, h + 0.04, z + k * (d / 2)), F(0.08, 0.16, d + 0.08, wall, k * (w / 2), h + 0.04, z)])];
+const waterTower = (x, y, z) => { const wood = hex('#9a6a42'); return [[1, -1].flatMap(a => [1, -1].map(b => CY(0.018, 0.018, 0.34, ink, x + a * 0.15, y + 0.17, z + b * 0.15))), CR(0.23, 0.25, 0.44, wood, x, y + 0.54, z), [0.4, 0.54, 0.68].map(q => place(new THREE.TorusGeometry(0.243, 0.01, 4, 20), ink, x, y + q, z, Math.PI / 2)), place(new THREE.ConeGeometry(0.29, 0.22, 20), hex('#6d4a33'), x, y + 0.86, z)]; };
+const aircon = (x, y, z) => [B(0.32, 0.2, 0.26, hex('#b9bfc4'), x, y + 0.11, z), CR(0.09, 0.09, 0.02, hex('#59616b'), x, y + 0.215, z), [0, 1].map(i => F(0.16, 0.012, 0.022, white, x, y + 0.23, z, 0, i * 1.57 + 0.4))];
+const roofGarden = (x, y, z) => [B(0.7, 0.1, 0.24, hex('#8b5e3c'), x, y + 0.06, z), [-0.24, -0.06, 0.12, 0.27].map((q, i) => [billow(0.12, 0.85, LEAFY, SPRING, x + q, y + 0.17, z), i % 2 ? S(0.035, 0.035, 0.035, hex('#ff8fa3'), x + q, y + 0.28, z + 0.04) : S(0.035, 0.035, 0.035, PETAL, x + q + 0.04, y + 0.27, z + 0.06)])];
+const awning = (w, y, z, color) => Array.from({ length: 9 }, (_, i) => { const x = (i - 4) * w / 9; return [F(w / 9, 0.025, 0.27, i % 2 ? white : color, x, y, z, 0.5), F(w / 9, 0.07, 0.02, i % 2 ? white : color, x, y - 0.095, z + 0.12)]; });
+
+function brownstone(tone) {
+  const wall = hex(['#99584a', '#b98b66', '#7f5a57'][tone]), trim = hex(['#e8d3bb', '#fbf0dc', '#dcc2b0'][tone]), door = hex(['#2f6b5b', '#a8323c', '#e0a93b'][tone]);
+  return [F(1.94, 2.25, 0.86, wall, 0, 1.125, -0.04), panes(1.94, 2.25, 0.86, trim, { from: 0.98, z: -0.04, seed: tone }), F(2.06, 0.13, 0.98, trim, 0, 2.25, -0.04), Array.from({ length: 10 }, (_, i) => F(0.07, 0.09, 0.07, trim, (i - 4.5) * 0.205, 2.14, 0.42)), F(1.98, 0.05, 0.9, trim, 0, 0.72, -0.04),
+    F(0.36, 0.56, 0.06, trim, -0.6, 0.42, 0.38), F(0.27, 0.48, 0.08, door, -0.6, 0.4, 0.38), S(0.02, 0.02, 0.02, gold, -0.51, 0.4, 0.43), [0, 1, 2].map(i => F(0.44, 0.06, 0.1, trim, -0.6, 0.15 - i * 0.055, 0.42 + i * 0.045)), [-0.02, 0.56].map((x, i) => [F(0.42, 0.42, 0.03, trim, x, 0.44, 0.39), F(0.34, 0.34, 0.05, lit(i * 5), x, 0.44, 0.39), B(0.4, 0.07, 0.09, hex('#7b4a32'), x, 0.21, 0.43), [-0.12, 0, 0.12].map((q, n) => S(0.055, 0.05, 0.045, n % 2 ? SPRING : hex(tone === 1 ? '#c77dff' : '#ff7f92'), x + q, 0.27, 0.44))]),
+    parapet(1.94, 2.3, 0.86, trim, hex('#6b6a70'), -0.04), tone === 1 ? roofGarden(0.3, 2.3, 0) : aircon(0.5, 2.3, -0.1), B(0.2, 0.34, 0.2, wall, -0.65, 2.45, -0.2), [0, 1].map(i => CY(0.035, 0.04, 0.12, hex('#c9774f'), -0.7 + i * 0.1, 2.67, -0.2))];
+}
+function walkup(tone) {
+  const wall = hex(['#b5523f', '#c98a4b', '#8f4a5e'][tone]), trim = hex(['#f3e2cb', '#fff3dd', '#f0d6d0'][tone]), iron = hex('#2c313c'), h = 2.75;
+  return [F(1.98, h, 0.8, wall, 0, h / 2, -0.07), panes(1.98, h, 0.8, trim, { from: 0.46, floor: 0.5, z: -0.07, seed: tone + 3 }), Array.from({ length: 9 }, (_, i) => [1, -1].map(k => F(0.14, 0.055, 0.03, trim, k * 0.93, 0.18 + i * 0.3, 0.335))), F(2.1, 0.11, 0.94, trim, 0, h, -0.07), parapet(1.98, h + 0.04, 0.8, wall, hex('#5d6068'), -0.07),
+    // the fire escape, zigzagging down the front
+    [0, 1, 2].map(i => { const y = 0.78 + i * 0.5 + 0.22, k = i % 2 ? 1 : -1; return [F(1.16, 0.025, 0.15, iron, 0.2, y, 0.41), F(1.16, 0.018, 0.018, iron, 0.2, y + 0.17, 0.48), Array.from({ length: 8 }, (_, n) => F(0.012, 0.17, 0.012, iron, 0.2 + (n - 3.5) * 0.165, y + 0.085, 0.48)), i < 2 ? [0, 0.05].map(q => F(0.02, 0.66, 0.02, iron, 0.2 + k * 0.05, y + 0.25, 0.4 + q, 0, 0, k * 0.72)) : []]; }), F(0.02, 0.6, 0.02, iron, -0.2, 0.72, 0.46), F(0.02, 0.6, 0.02, iron, -0.05, 0.72, 0.46), [0, 1, 2, 3].map(i => F(0.15, 0.016, 0.016, iron, -0.125, 0.5 + i * 0.14, 0.46)),
+    waterTower(tone === 1 ? 0.45 : -0.45, h + 0.05, -0.08), aircon(tone === 1 ? -0.5 : 0.45, h + 0.05, 0), F(0.3, 0.5, 0.05, hex('#3a4a63'), -0.6, 0.27, 0.34)];
+}
+const loft = () => { const wall = hex('#e2cba7'), iron = hex('#3b5360'), h = 2.45; return [F(1.98, h, 0.9, wall, 0, h / 2, -0.02), panes(1.98, h, 0.9, iron, { cols: 2, side: 1, from: 0.42, floor: 0.66, pw: 0.74, ph: 0.46, z: -0.02 }), [0, 1, 2].map(j => [-0.48, 0.48].map(x => [[-0.18, 0, 0.18].map(q => F(0.02, 0.46, 0.06, iron, x + q, 0.42 + j * 0.66, 0.43)), F(0.74, 0.02, 0.06, iron, x, 0.42 + j * 0.66, 0.43)])), parapet(1.98, h, 0.9, hex('#f4e6cb'), hex('#7a766f'), -0.02), roofGarden(-0.35, h, 0.15), aircon(0.55, h, -0.1),
+  // washing day
+  [0.05, 0.85].map(x => CY(0.014, 0.014, 0.5, ink, x, h + 0.25, 0.28)), F(0.8, 0.008, 0.008, white, 0.45, h + 0.47, 0.28), ['#ff8c69', '#fff6e5', '#6cc3d5', '#ffd166'].map((tone, i) => F(0.14, 0.18 + (i % 2) * 0.06, 0.012, hex(tone), 0.18 + i * 0.18, h + 0.36 - (i % 2) * 0.03, 0.28, 0.1))]; };
+const glasshouse = tone => { const glassy = hex(['#5fa8c9', '#4f8f9f'][tone]), deep = hex(['#3f7fa6', '#37707f'][tone]), rib = hex('#dfeaf0'), h = 4.3; return [F(1.8, h, 0.86, glassy, 0, h / 2, 0), Array.from({ length: 11 }, (_, j) => F(1.84, 0.035, 0.9, rib, 0, 0.32 + j * 0.38, 0)), [-0.9, -0.45, 0, 0.45, 0.9].map(x => F(0.03, h, 0.9, rib, x, h / 2, 0)), [1, -1].map(k => F(1.84, h, 0.02, rib, 0, h / 2, 0)), Array.from({ length: 15 }, (_, i) => [F(0.4, 0.32, 0.02, i % 4 === 0 ? hex('#ffe3a3') : deep, -0.675 + (i * 3 % 4) * 0.45, 0.51 + (i * 7 % 10) * 0.38, 0.44), F(0.02, 0.32, 0.36, i % 3 ? deep : hex('#bfe3f0'), (i % 2 ? 1 : -1) * 0.91, 0.51 + (i * 7 % 10) * 0.38, (i % 3 - 1) * 0.22)]), F(1.5, 0.24, 0.66, deep, 0, h + 0.12, 0), aircon(-0.35, h + 0.24, 0), CY(0.02, 0.03, 0.8, rib, 0.45, h + 0.6, 0), S(0.04, 0.04, 0.04, red, 0.45, h + 1.02, 0)]; };
+const deco = tone => { const wall = hex(['#e9d6b8', '#cfae98'][tone]), trim = hex(['#4e8c86', '#8a4b3f'][tone]), tiers = [[1.98, 2.3, 0.92], [1.5, 1.1, 0.74], [0.95, 0.75, 0.52]]; let y = 0; return [tiers.map(([w, h, d], n) => { const base = y; y += h; return [F(w, h, d, wall, 0, base + h / 2, 0), [...Array(n ? 4 - n : 5)].map((_, i, all) => { const x = (i - (all.length - 1) / 2) * w * 0.94 / Math.max(1, all.length - 1); return F(0.09, h, d + 0.05, mix(wall, WHITE, 0.35), x, base + h / 2, 0); }), Array.from({ length: Math.floor(h / 0.36) }, (_, j) => [[...Array(n ? 3 - n : 4)].map((_, i, all) => F(w * 0.155, 0.22, d + 0.03, lit(i * 2 + j + n), (i - (all.length - 1) / 2) * w * 0.235, base + 0.24 + j * 0.36, 0)), [1, -1].map(k => F(0.03, 0.22, d * 0.5, lit(j * 2 + k), k * w / 2, base + 0.24 + j * 0.36, 0))]), F(w + 0.07, 0.09, d + 0.07, trim, 0, base + h, 0)]; }), place(new THREE.ConeGeometry(0.36, 0.55, 4), trim, 0, y + 0.3, 0, 0, Math.PI / 4), CY(0.012, 0.022, 0.5, gold, 0, y + 0.75, 0)]; };
+// Shops. The sign on the roof says it all, for those who cannot read.
+const SHOPS = {
+  DINER: ['#6fbfb5', '#e4572e', '#fff4df', y => [CR(0.17, 0.12, 0.3, white, 0, y + 0.17, 0), CR(0.145, 0.145, 0.02, hex('#6b4226'), 0, y + 0.325, 0), place(new THREE.TorusGeometry(0.09, 0.025, 6, 14), white, 0.18, y + 0.18, 0), CR(0.25, 0.22, 0.03, hex('#e4572e'), 0, y + 0.015, 0)]],
+  PIZZA: ['#f0b75e', '#c8382e', '#fff4df', y => [sculpt(new THREE.CylinderGeometry(1, 1, 0.07, 3, 1), v => v.set(v.x * 0.3, v.z * 0.36, v.y), hex('#ffd166'), 0, y + 0.36, 0, 0, 0, 0), rod([-0.27, y + 0.55, 0], [0.27, y + 0.55, 0], 0.055, hex('#c98545')), [[0, 0.33], [-0.1, 0.46], [0.1, 0.45]].map(([x, q]) => CR(0.05, 0.05, 0.1, hex('#c8382e'), x, y + q, 0, Math.PI / 2))]],
+  BOOKS: ['#5b6fa8', '#24406e', '#ffe9b8', y => [['#c8382e', 0.5, 0], ['#f3c14b', 0.44, 0.25], ['#3a9d7a', 0.48, -0.2]].map(([tone, w, turn], i) => [B(w, 0.1, 0.32, hex(tone), 0, y + 0.06 + i * 0.105, 0, 0, turn), F(w - 0.04, 0.065, 0.325, white, 0.03, y + 0.06 + i * 0.105, 0, 0, turn)])],
+  EGGS: ['#f2a7b0', '#d3566b', '#fffaf0', y => [sculpt(new THREE.SphereGeometry(1, 18, 10), v => { const a = Math.atan2(v.z, v.x); const k = 1 + 0.13 * Math.sin(a * 3) + 0.08 * Math.sin(a * 5 + 1); v.set(v.x * 0.36 * k, v.z * 0.29 * k, v.y * 0.05); }, white, 0, y + 0.32, 0), O(0.13, 0.13, 0.09, PETAL, 0, y + 0.33, 0.04)]],
+  BAGEL: ['#8fc07a', '#3f7a4f', '#fff4df', y => [place(new THREE.TorusGeometry(0.2, 0.1, 12, 24), hex('#cf8f4a'), 0, y + 0.32, 0), Array.from({ length: 16 }, (_, i) => S(0.016, 0.022, 0.012, white, Math.cos(i * 2.4) * (0.17 + i % 3 * 0.03), y + 0.32 + Math.sin(i * 2.4) * (0.17 + i % 3 * 0.03), 0.093))]],
+};
+function shop(name) {
+  const [wall, accent, board, icon] = SHOPS[name], paintwork = hex(wall), dark = hex(accent), pale = hex(board), h = 1.72, z = -0.12, d = 0.74, front = z + d / 2;
+  return [F(1.98, h, d, paintwork, 0, h / 2, z), F(2.02, 0.12, d + 0.06, dark, 0, 0.06, z), panes(1.98, h, d, white, { from: 1.38, z, ph: 0.26, seed: name.length }), F(1.86, 0.27, 0.05, dark, 0, 1.03, front + 0.02), letters(name, 0.036, pale, 0, 1.03, front + 0.05),
+    F(1.12, 0.5, 0.04, white, -0.36, 0.45, front), F(1.04, 0.42, 0.06, hex('#bfe3f0'), -0.36, 0.45, front), F(0.03, 0.42, 0.07, white, -0.36, 0.45, front), F(0.42, 0.68, 0.04, white, 0.6, 0.38, front), F(0.33, 0.6, 0.06, dark, 0.6, 0.36, front), F(0.23, 0.3, 0.08, hex('#bfe3f0'), 0.6, 0.47, front), [-0.72, -0.5, -0.2, 0.02].map((x, i) => S(0.06, 0.07, 0.03, [pale, dark, PETAL, paintwork][i], x, 0.31, front + 0.03)),
+    awning(1.94, 0.81, front + 0.12, dark), parapet(1.98, h, d, white, hex('#77757c'), z), icon(h + 0.05).flat(Infinity).map(part => again(part, 0.38, 0, z + 0.12)), aircon(-0.55, h, z)];
+}
+const billboardHouse = () => { const wall = hex('#5c5f86'), h = 2.1; return [F(1.98, h, 0.84, wall, 0, h / 2, -0.05), panes(1.98, h, 0.84, hex('#cfd3ee'), { cols: 4, pw: 0.22, from: 0.4, z: -0.05 }), parapet(1.98, h, 0.84, hex('#8286b5'), hex('#4b4d63'), -0.05), [-0.6, 0.6].map(x => [CY(0.03, 0.03, 0.5, ink, x, h + 0.25, 0), rod([x, h + 0.7, 0], [x, h, -0.35], 0.02, ink)]), F(1.76, 0.94, 0.07, ink, 0, h + 0.72, 0.03)]; };
+// Three adverts that take turns, bulbs and all.
+const advert = n => () => [F(1.62, 0.8, 0.02, hex(['#e4447a', '#1f86c7', '#ffbf3a'][n]), 0, 0, 0), Array.from({ length: 24 }, (_, i) => { const t = i / 24 * 4.84, [x, y] = t < 1.62 ? [t - 0.81, 0.4] : t < 2.42 ? [0.81, 0.4 - (t - 1.62)] : t < 4.04 ? [0.81 - (t - 2.42), -0.4] : [-0.81, -0.4 + (t - 4.04)]; return S(0.026, 0.026, 0.02, (i + n) % 3 ? white : hex('#ffe66d'), x, y, 0.02); }),
+  n === 0 ? [S(0.27, 0.2, 0.02, WHITE, -0.42, 0, 0.012), S(0.1, 0.1, 0.03, PETAL, -0.4, 0.01, 0.02), letters('EGGS', 0.045, WHITE, 0.3, 0, 0.02)] : n === 1 ? [S(0.12, 0.27, 0.02, PETAL, -0.5, 0.02, 0.012), [1, -1].map(k => S(0.06, 0.2, 0.02, hex('#7bd15a'), -0.5 + k * 0.1, -0.12, 0.02, 0, 0, k * -0.3)), letters('CORN', 0.045, WHITE, 0.24, 0, 0.02)] : [S(0.22, 0.24, 0.02, WHITE, -0.46, -0.02, 0.012), S(0.07, 0.09, 0.02, hex('#e4342e'), -0.46, 0.25, 0.01), CO(0.06, 0.13, hex('#ff7f27'), -0.2, 0, 0.02, 0, 0, -Math.PI / 2), S(0.03, 0.04, 0.02, BLACK, -0.36, 0.07, 0.03), letters('CLUCK', 0.038, hex('#7a2048'), 0.29, 0, 0.02)]];
+
+// ---- City traffic
+const passenger = (x, y, z, who) => { const k = Math.sign(z), coat = hex(['#ff9eb0', '#ffd23f', '#c08a5a', '#f4f1ea', '#9fc48a'][who % 5]); return [O(0.095, 0.1, 0.02, coat, x, y - 0.03, z), who % 5 === 0 ? [O(0.04, 0.032, 0.02, hex('#e8718a'), x + 0.03, y - 0.05, z + k * 0.014), [1, -1].map(q => CO(0.03, 0.05, coat, x + q * 0.06, y + 0.075, z))] : who % 5 === 2 ? [1, -1].map(q => O(0.03, 0.065, 0.015, hex('#80552f'), x + q * 0.09, y - 0.02, z + k * 0.01)) : CO(0.022, 0.06, orange, x + 0.08, y - 0.04, z + k * 0.01, 0, 0, -Math.PI / 2), [0.045, -0.02].map(q => O(0.012, 0.016, 0.01, ink, x + q, y, z + k * 0.02))]; };
+function taxi(style) {
+  const coat = hex('#ffc42e'), dark = hex('#d99412'), chrome = mix(steel, WHITE, 0.45), lamp = c('yellow', 0.6);
+  return [B(1.5, 0.12, 0.6, ink, 0, 0.26, 0), pill(1.78, 0.36, 0.74, coat, 0, 0.45, 0), pill(0.62, 0.2, 0.6, coat, 0.55, 0.6, 0), pill(0.44, 0.18, 0.6, coat, -0.62, 0.59, 0), pill(0.98, 0.5, 0.66, coat, -0.1, 0.8, 0), pill(0.8, 0.09, 0.56, dark, -0.1, 1.04, 0), pill(1.03, 0.26, 0.54, glass, -0.1, 0.84, 0), [1, -1].map(k => [[0.13, -0.33].map(x => pill(0.38, 0.25, 0.05, glass, x, 0.84, k * 0.315)), [0.36, -0.34].map(x => B(0.08, 0.025, 0.02, chrome, x - 0.1, 0.58, k * 0.37)), Array.from({ length: 14 }, (_, i) => [0, 1].map(j => (i + j) % 2 ? F(0.08, 0.05, 0.02, ink, (i - 6.5) * 0.08, 0.44 + j * 0.05, k * 0.368) : F(0.08, 0.05, 0.02, white, (i - 6.5) * 0.08, 0.44 + j * 0.05, k * 0.368))), B(0.06, 0.07, 0.06, coat, 0.36, 0.75, k * 0.39)]),
+    [1, -1].flatMap(k => [0.56, -0.56].map(x => arch(x, 0.24, k * 0.34, 0.27, 0.16, coat))), pill(0.06, 0.17, 0.44, chrome, 0.88, 0.5, 0), [-2, -1, 0, 1, 2].map(i => F(0.02, 0.1, 0.03, ink, 0.912, 0.5, i * 0.07)), [1, -1].map(k => [O(0.035, 0.07, 0.07, chrome, 0.86, 0.53, k * 0.28), O(0.03, 0.055, 0.055, lamp, 0.88, 0.53, k * 0.28), O(0.02, 0.05, 0.05, red, -0.88, 0.5, k * 0.27)]), [0.91, -0.91].map(x => pill(0.08, 0.09, 0.78, chrome, x, 0.32, 0)),
+    B(0.16, 0.16, 0.46, white, -0.02, 1.14, 0), [1, -1].map(k => letters('TAXI', 0.022, ink, -0.02 + k * 0.085, 1.14, 0, 0, k * Math.PI / 2)), passenger(0.12, 0.86, 0.345, 0), passenger(0.12, 0.86, -0.345, 0),
+    style ? [B(0.3, 0.14, 0.4, hex('#a4532f'), -0.4, 1.14, 0), B(0.31, 0.15, 0.04, hex('#e8c48a'), -0.4, 1.14, 0.1), B(0.31, 0.15, 0.04, hex('#e8c48a'), -0.4, 1.14, -0.1), B(0.22, 0.12, 0.3, hex('#3f8f8a'), -0.42, 1.27, 0.02)]
+      // somebody likes the breeze
+      : [1, -1].map(k => { const fur = hex('#c98d55'), ear = hex('#7c4f2b'); return [O(0.1, 0.1, 0.09, fur, -0.32, 0.88, k * 0.38), O(0.075, 0.05, 0.05, mix(fur, WHITE, 0.4), -0.23, 0.86, k * 0.4), O(0.02, 0.018, 0.02, ink, -0.165, 0.875, k * 0.4), O(0.1, 0.035, 0.05, ear, -0.42, 0.93, k * 0.42, 0, 0, -0.3), O(0.014, 0.018, 0.012, ink, -0.27, 0.92, k * 0.455), O(0.04, 0.012, 0.025, hex('#ff7f92'), -0.25, 0.81, k * 0.42, 0, 0, 0.4)]; })];
+}
+function cityBus(style) {
+  const coat = hex(['#d8392f', '#2f7fc1'][style]), dark = mix(coat, BLACK, 0.35), cream = hex('#fff1d6'), lamp = c('yellow', 0.6), chrome = mix(steel, WHITE, 0.45);
+  return [B(3.1, 0.14, 0.62, ink, 0, 0.27, 0), pill(3.4, 0.98, 0.84, coat, 0, 0.8, 0), pill(3.3, 0.22, 0.8, cream, 0, 1.27, 0), [1, -1].map(k => [[-1.22, -0.72, -0.22, 0.28, 0.78].map((x, i) => [pill(0.45, 0.36, 0.06, cream, x, 0.99, k * 0.4), pill(0.39, 0.3, 0.08, glass, x, 0.99, k * 0.402), (i + (k > 0 ? 0 : 2)) % 5 < 4 ? passenger(x, 0.97, k * 0.445, i + (k > 0 ? 0 : 3)) : []]), F(2.7, 0.04, 0.02, cream, -0.15, 0.74, k * 0.42), F(2.7, 0.025, 0.02, cream, -0.15, 0.68, k * 0.42),
+      B(1.1, 0.24, 0.03, white, -0.2, 0.5, k * 0.42), letters('EGGS', 0.03, coat, -0.02, 0.5, k * 0.445, 0, k > 0 ? 0 : Math.PI), S(0.1, 0.08, 0.02, PETAL, -0.55, 0.5, k * 0.44)]), [F(0.36, 0.7, 0.03, dark, 1.23, 0.72, 0.41), F(0.14, 0.58, 0.04, glass, 1.14, 0.75, 0.415), F(0.14, 0.58, 0.04, glass, 1.32, 0.75, 0.415)],
+    // the face
+    pill(0.08, 0.44, 0.7, glass, 1.67, 0.93, 0), F(0.09, 0.4, 0.025, cream, 1.68, 0.93, 0), B(0.1, 0.17, 0.52, ink, 1.64, 1.27, 0), letters('9', 0.026, hex('#ffd23f'), 1.7, 1.27, 0, 0, Math.PI / 2), [1, -1].map(k => [O(0.03, 0.075, 0.075, lamp, 1.69, 0.52, k * 0.27), O(0.02, 0.06, 0.05, red, -1.69, 0.55, k * 0.3), rod([1.62, 1.08, k * 0.38], [1.78, 1.0, k * 0.47], 0.014, ink), B(0.03, 0.16, 0.08, ink, 1.79, 0.93, k * 0.47)]), pill(0.08, 0.12, 0.8, chrome, 1.7, 0.33, 0), pill(0.08, 0.12, 0.8, chrome, -1.7, 0.33, 0), pill(0.06, 0.34, 0.6, glass, -1.68, 0.97, 0),
+    pill(0.7, 0.14, 0.5, white, -0.8, 1.42, 0), [0, 1, 2].map(i => F(0.4, 0.02, 0.05, grey, -0.8, 1.49, (i - 1) * 0.12)), pill(0.45, 0.09, 0.4, white, 0.7, 1.39, 0)];
+}
+function creamVan() {
+  const pink = hex('#ff9fb5'), cream = hex('#fff6e8'), mint = hex('#9fe0cf'), lamp = c('yellow', 0.6), chrome = mix(steel, WHITE, 0.45), waffle = hex('#e2a55a'), deep = hex('#b9773a');
+  return [B(1.9, 0.12, 0.6, ink, 0, 0.27, 0), pill(1.6, 0.98, 0.8, cream, -0.28, 0.78, 0), pill(1.62, 0.36, 0.83, pink, -0.28, 0.48, 0), pill(0.72, 0.42, 0.74, pink, 0.72, 0.5, 0), pill(0.5, 0.58, 0.72, cream, 0.56, 0.86, 0), pill(0.52, 0.3, 0.6, glass, 0.58, 0.93, 0), [1, -1].map(k => [pill(0.28, 0.27, 0.05, glass, 0.55, 0.93, k * 0.35),
+      F(0.86, 0.42, 0.03, deep, -0.4, 0.94, k * 0.395), F(0.8, 0.36, 0.04, hex('#6b3d4d'), -0.4, 0.94, k * 0.397), B(0.92, 0.05, 0.12, white, -0.4, 0.72, k * 0.42), Array.from({ length: 7 }, (_, i) => F(0.135, 0.02, 0.2, i % 2 ? white : pink, -0.4 + (i - 3) * 0.135, 1.2, k * 0.45, k * 0.45)), passenger(-0.52, 0.93, k * 0.425, 3), [-0.24, -0.12].map((x, i) => [CO(0.032, 0.1, waffle, x, 0.8, k * 0.43, Math.PI), S(0.042, 0.042, 0.03, [mint, pink][i], x, 0.87, k * 0.43)]), Array.from({ length: 9 }, (_, i) => F(0.05, 0.018, 0.02, [mint, PETAL, white, hex('#7a4bd0')][i % 4], -0.98 + i * 0.17, 0.44 + (i * 5 % 3) * 0.055, k * 0.42, 0, 0, i * 1.3))]),
+    [1, -1].map(k => [O(0.03, 0.07, 0.07, lamp, 1.06, 0.55, k * 0.25), O(0.02, 0.05, 0.05, red, -1.07, 0.55, k * 0.3)]), pill(0.05, 0.12, 0.3, chrome, 1.08, 0.5, 0), [1.08, -1.08].map(x => pill(0.07, 0.09, 0.78, chrome, x, 0.33, 0)),
+    // the giant cone
+    sculpt(new THREE.CylinderGeometry(1, 1, 1, 24, 8, true), v => { const t = v.y + 0.5, q = 0.06 + t * 0.2; v.set(v.x * q, 1.2 + t * 0.5, v.z * q); }, v => { const a = Math.atan2(v.z, v.x) * 4; return Math.max(Math.sin(a + v.y * 16), Math.sin(-a + v.y * 16)) > 0.75 ? deep : waffle; }, -0.4, 0, 0), sculpt(new THREE.SphereGeometry(1, 24, 18), v => { const t = (v.y + 1) / 2, a = Math.atan2(v.z, v.x), q = (1 - t * 0.92) ** 0.72 * (1 + 0.09 * Math.sin(a * 2 + t * 24)); const w = Math.hypot(v.x, v.z) || 1, k = Math.min(1, w * 3); v.set(v.x / w * q * 0.32 * k, 1.68 + t * 0.5, v.z / w * q * 0.32 * k); }, v => mix(hex('#ff9fb5'), WHITE, clamp(0.5 + v.y * 0.35 + Math.sin(Math.atan2(v.z, v.x) * 2 + v.y * 12) * 0.2, 0, 1)), -0.4, 0, 0), S(0.065, 0.065, 0.065, red, -0.4, 2.2, 0), Array.from({ length: 12 }, (_, i) => { const a = i * 2.4, y = 1.78 + i % 5 * 0.055, q = 0.32 - (y - 1.7) * 0.5; return F(0.05, 0.018, 0.018, [mint, PETAL, red, hex('#7a4bd0')][i % 4], -0.4 + Math.cos(a) * q, y, Math.sin(a) * q, a, a, 1); }), rod([-0.42, 1.75, 0.12], [-0.7, 2.18, 0.2], 0.035, deep)];
+}
+function subway() {
+  const tin = hex('#c9d1d8'), shade = hex('#9aa5b0'), line = hex('#f28a1c'), dark = hex('#3b4350'), lamp = c('yellow', 0.6);
+  return [[0, 1, 2, 3].map(k => { const x = k * 4.8 - 7.2; return [pill(4.68, 1.16, 0.86, tin, x, 0.86, 0), pill(4.6, 0.2, 0.7, shade, x, 1.42, 0), B(4.3, 0.2, 0.6, ink, x, 0.24, 0), [1, -1].map(s => [[0.34, 0.42, 0.5].map(y => F(4.2, 0.02, 0.02, shade, x, y, s * 0.425)), F(4.25, 0.09, 0.02, line, x, 0.62, s * 0.427), [-1.62, -0.55, 0.55, 1.62].map((q, i) => [pill(0.62, 0.42, 0.05, dark, x + q, 1.0, s * 0.405), pill(0.55, 0.35, 0.07, glass, x + q, 1.0, s * 0.405), passenger(x + q + (i % 2 - 0.5) * 0.2, 0.96, s * 0.445, i + k * 2 + (s > 0 ? 1 : 3))]), [-1.09, 0, 1.09].map(q => [F(0.36, 0.86, 0.02, shade, x + q, 0.77, s * 0.427), F(0.012, 0.86, 0.03, dark, x + q, 0.77, s * 0.427), [0.09, -0.09].map(w => F(0.11, 0.3, 0.03, glass, x + q + w, 1.0, s * 0.427))]), CR(0.13, 0.13, 0.02, line, x + 2.0, 0.93, s * 0.4, Math.PI / 2), letters('C', 0.026, white, x + 2.0, 0.93, s * 0.42, 0, s > 0 ? 0 : Math.PI)]),
+      [-1.7, 1.7].map(q => [0.36, -0.36].map(w => [-0.24, 0.24].map(o => CR(0.17, 0.17, 0.08, dark, x + q + o, 0.19, w, Math.PI / 2)))), [-1.3, 0.2, 1.5].map(q => pill(0.6, 0.12, 0.4, grey, x + q, 1.52, 0)), k < 3 ? B(0.3, 0.8, 0.5, dark, x + 2.4, 0.8, 0) : []]; }),
+    // the cab end
+    pill(0.08, 0.42, 0.62, glass, 9.52, 1.05, 0), F(0.06, 0.42, 0.05, tin, 9.55, 1.05, 0), B(0.06, 0.13, 0.5, ink, 9.5, 1.36, 0), letters('C', 0.018, line, 9.54, 1.36, 0, 0, Math.PI / 2), F(0.03, 0.1, 0.62, line, 9.53, 0.66, 0), [1, -1].map(k => [O(0.03, 0.075, 0.075, lamp, 9.53, 0.5, k * 0.26), O(0.03, 0.045, 0.045, red, -9.53, 0.5, k * 0.28)]), B(0.2, 0.14, 0.7, ink, 9.5, 0.3, 0)];
+}
+function ferry(len, style) {
+  const hull = hex(['#c4452f', '#2c7a78', '#e09a2e'][style]), wood = hex('#dcb47c'), seam = hex('#a87c4c'), rope = hex('#f0dfb8'), n = Math.round(len / 0.24), blunt = x => 0.45 * (1 - Math.abs(x) ** 9 * 0.32);
+  return [sculpt(new THREE.BoxGeometry(1, 1, 1, 26, 3, 6), v => { const x = v.x * 2, t = v.y + 0.5, k = 0.82 + t * 0.18; v.set(x * len / 2 * (0.94 + t * 0.06), -0.46 + t * 0.42, v.z * 2 * blunt(x) * k); }, v => v.y > 0.2 ? white : v.y > -0.2 ? hull : mix(hull, BLACK, 0.35)),
+    F(len - 0.14, 0.03, 0.72, seam, 0, -0.03, 0), Array.from({ length: n }, (_, i) => F((len - 0.2) / n - 0.018, 0.035, 0.7, mix(wood, seam, (i * 7 % 4) * 0.12), (i - (n - 1) / 2) * (len - 0.2) / n, -0.022, 0)), [1, -1].map(k => F(len - 0.3, 0.05, 0.045, white, 0, -0.01, k * 0.4)),
+    // tyres for bumpers, bollards, and a coil of rope
+    [1, -1].map(k => [...Array(Math.max(2, Math.floor(len / 0.9)))].map((_, i, all) => place(new THREE.TorusGeometry(0.1, 0.04, 8, 16), ink, (i - (all.length - 1) / 2) * 0.85, -0.2, k * 0.45))), [1, -1].flatMap(k => [1, -1].map(j => [CR(0.035, 0.04, 0.09, ink, k * (len / 2 - 0.14), 0.03, j * 0.29), CR(0.05, 0.05, 0.02, ink, k * (len / 2 - 0.14), 0.08, j * 0.29)])), [0, 1].map(i => place(new THREE.TorusGeometry(0.11 - i * 0.03, 0.022, 6, 18), rope, -len / 2 + 0.36, 0.012 + i * 0.025, -0.2, Math.PI / 2))];
+}
+const crate = () => { const wood = hex('#d9a864'), dark = hex('#a87440'); return [B(0.82, 0.4, 0.82, dark, 0, -0.23, 0), [-2, -1, 0, 1, 2].map(i => [B(0.155, 0.05, 0.86, mix(wood, dark, Math.abs(i * 3 % 4) * 0.14), i * 0.17, -0.02, 0), [1, -1].map(k => [F(0.15, 0.36, 0.03, mix(wood, dark, Math.abs(i * 2 % 3) * 0.16), i * 0.165, -0.24, k * 0.415), F(0.03, 0.36, 0.15, mix(wood, dark, Math.abs(i * 2 % 3) * 0.16), k * 0.415, -0.24, i * 0.165)])]), [1, -1].map(k => [B(0.88, 0.05, 0.1, wood, 0, 0.012, k * 0.33), B(0.88, 0.09, 0.04, wood, 0, -0.1, k * 0.435), B(0.04, 0.09, 0.88, wood, k * 0.435, -0.1, 0), [1, -1].map(j => S(0.02, 0.012, 0.02, ink, k * 0.36, 0.04, j * 0.33))]), O(0.1, 0.008, 0.13, dark, 0, 0.006, 0), O(0.075, 0.01, 0.1, wood, 0, 0.007, 0)]; };
+
+// ---- What to find at the finish
+function eggTower() {
+  const stone = hex('#efe0c4'), pale = hex('#fff8e8'), blue = hex('#5d93b5'), tin = hex('#dfe6ea'), tiers = [[2.7, 2.5, 1.7, 7], [2.05, 1.9, 1.35, 5], [1.45, 1.3, 1.0, 3]]; let y = 0;
+  return [tiers.map(([w, h, d, n]) => { const base = y; y += h; return [F(w, h, d, stone, 0, base + h / 2, 0), Array.from({ length: n + 1 }, (_, i) => F(0.08, h + 0.12, d + 0.08, pale, (i - n / 2) * w / n * 0.97, base + h / 2 + 0.06, 0)), Array.from({ length: Math.floor(h / 0.3) }, (_, j) => [Array.from({ length: n }, (_, i) => F(w / n * 0.56, 0.2, d + 0.03, lit(i * 2 + j * 3 + n), (i - (n - 1) / 2) * w / n * 0.97, base + 0.2 + j * 0.3, 0)), [1, -1].map(k => [-0.3, 0, 0.3].map((q, i) => F(0.03, 0.2, d * 0.2, lit(i + j * 2 + k), k * w / 2, base + 0.2 + j * 0.3, q * d)))]), F(w + 0.1, 0.08, d + 0.1, blue, 0, base + h, 0)]; }),
+    F(0.7, 0.85, 0.06, pale, 0, 0.43, 0.87), F(0.54, 0.7, 0.08, hex('#8a5a34'), 0, 0.37, 0.87), F(0.03, 0.7, 0.1, gold, 0, 0.37, 0.87), F(1.0, 0.09, 0.4, blue, 0, 0.92, 1.0),
+    // a crown of steel sunbursts, a needle, and the egg
+    [0, 1, 2, 3].map(i => { const q = 0.62 - i * 0.13, at = y + i * 0.27; return [0, 1].map(k => place(new THREE.CylinderGeometry(q, q, 0.62 - i * 0.06, 24, 1, false, -Math.PI / 2, Math.PI), i % 2 ? hex('#b9c6ce') : tin, 0, at, 0, -Math.PI / 2, 0, k * Math.PI / 2 * 0)).concat([[-0.5, 0, 0.5].map(a => F(0.09, 0.13, 0.02, PETAL, Math.sin(a) * q * 0.72, at + Math.cos(a) * q * 0.72, 0.32 - i * 0.03, 0, 0, -a))]); }),
+    CY(0.02, 0.09, 1.1, tin, 0, y + 1.75, 0), O(0.17, 0.22, 0.17, pale, 0, y + 2.45, 0), place(new THREE.TorusGeometry(0.13, 0.03, 6, 18), gold, 0, y + 2.27, 0, Math.PI / 2)];
+}
+function liberhen() {
+  const green = hex('#7cc4a8'), deep = hex('#4a8f7c'), pale = hex('#b4e6d0'), stone = hex('#d8c7a8'), light = hex('#efe3ca'), at = 1.32;
+  return [F(1.7, 0.22, 1.5, stone, 0, 0.11, 0), F(1.4, 0.18, 1.24, light, 0, 0.31, 0), sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.y + 0.5, k = 1.08 - t * 0.2; v.set(v.x * k, 0.4 + t * 0.8, v.z * k * 0.95); }, stone), F(1.02, 0.12, 0.96, light, 0, 1.24, 0), B(0.62, 0.3, 0.05, light, 0, 0.8, 0.5), letters('CLUCK', 0.024, deep, 0, 0.8, 0.54), [1, -1].map(k => billow(0.2, 0.75, LEAFY, SPRING, k * 0.75, 0.3, 0.62)),
+    // robes in heavy folds
+    sculpt(new THREE.CylinderGeometry(1, 1, 1, 44, 18), v => { const t = v.y + 0.5, a = Math.atan2(v.x, v.z), q = t < 0.55 ? lerp(0.47, 0.36, t / 0.55) : t < 0.8 ? lerp(0.36, 0.38, (t - 0.55) / 0.25) : lerp(0.38, 0.15, (t - 0.8) / 0.2), k = q * (1 + 0.055 * Math.sin(a * 11 + t * 3) * (1.1 - t)); v.set(v.x * k, at + t * 1.5, v.z * k * 0.9); }, v => { const t = v.y + 0.5, a = Math.atan2(v.x, v.z); return mix(green, Math.sin(a * 11 + t * 3) > 0 ? pale : deep, Math.abs(Math.sin(a * 11 + t * 3)) * 0.5 * (1.15 - t)); }),
+    bend(0.07, 0.05, (p, t) => p.set(lerp(-0.34, 0.33, t), at + lerp(1.18, 0.5, t), 0.34 + Math.sin(t * Math.PI) * 0.06), new V3(0, 0, 1), pale, green),
+    // head, comb, and seven rays
+    O(0.235, 0.25, 0.23, green, 0, at + 1.68, 0.02), CO(0.075, 0.2, hex('#e9c46a'), 0, at + 1.65, 0.31, Math.PI / 2), O(0.05, 0.08, 0.04, deep, 0, at + 1.5, 0.23), [1, -1].map(k => [O(0.035, 0.045, 0.025, white, k * 0.095, at + 1.75, 0.215), O(0.018, 0.026, 0.015, ink, k * 0.095, at + 1.75, 0.238)]), place(new THREE.TorusGeometry(0.215, 0.04, 8, 24), pale, 0, at + 1.84, 0.02, Math.PI / 2), [-3, -2, -1, 0, 1, 2, 3].map(i => { const a = i * 0.42; return CO(0.036, 0.34, pale, Math.sin(a) * 0.36, at + 1.87 + Math.cos(a) * 0.3, 0, 0, 0, -a); }), [-1, 0, 1].map(i => O(0.05, 0.08, 0.05, deep, 0, at + 1.93, i * 0.08)),
+    // one wing for the torch (it is corn, naturally), one for the egg
+    bend(0.15, 0.06, (p, t) => p.set(-0.28 - t * 0.28, at + 1.15 + t * 0.95, 0.03 + t * 0.06), new V3(0, 0, 1), green, pale), [0, 1, 2].map(i => again(Q(0.08, 0.3, green, pale, 0, 0, 0), -0.42 - i * 0.05, at + 1.28 + i * 0.2, 0, 0, 0, 1.5 - i * 0.2)), CR(0.1, 0.05, 0.2, hex('#e9c46a'), -0.57, at + 2.16, 0.09), CR(0.14, 0.14, 0.03, hex('#e9c46a'), -0.57, at + 2.27, 0.09), O(0.1, 0.2, 0.1, PETAL, -0.57, at + 2.46, 0.09), Array.from({ length: 24 }, (_, i) => { const y = (i / 24 - 0.5) * 0.32, q = 0.1 * Math.sqrt(1 - (y / 0.2) ** 2); return S(0.022, 0.022, 0.022, i % 3 ? PETAL : hex('#fff0a6'), -0.57 + Math.cos(i * 2.4) * q, at + 2.46 + y, 0.09 + Math.sin(i * 2.4) * q); }), [0, 1, 2].map(i => CO(0.045, 0.2, hex('#7bd15a'), -0.57 + Math.cos(i * 2.1) * 0.1, at + 2.36, 0.09 + Math.sin(i * 2.1) * 0.1, 0, 0, -Math.cos(i * 2.1) * 0.4)),
+    bend(0.14, 0.07, (p, t) => p.set(0.3 + Math.sin(t * 3) * 0.13, at + 1.12 - t * 0.42, 0.1 + t * 0.26), new V3(1, 0, 0), green, pale), O(0.13, 0.17, 0.13, pale, 0.3, at + 0.86, 0.42)];
+}
+const PIGEON = { body: () => { const coat = hex('#8d97a8'), neck = hex('#4f8f8a'), dark = hex('#5c6577'); return [O(0.14, 0.095, 0.09, coat, 0, 0.17, 0, 0, 0, 0.2), O(0.11, 0.03, 0.06, dark, -0.17, 0.15, 0, 0, 0, 0.1), O(0.06, 0.085, 0.06, neck, 0.1, 0.24, 0, 0, 0, -0.3), O(0.055, 0.052, 0.05, coat, 0.13, 0.32, 0), CO(0.018, 0.06, hex('#f0b35c'), 0.2, 0.31, 0, 0, 0, -Math.PI / 2), [1, -1].map(k => [O(0.013, 0.015, 0.01, orange, 0.145, 0.335, k * 0.045), CY(0.009, 0.009, 0.1, hex('#ff7f6b'), 0.01, 0.05, k * 0.035), O(0.035, 0.008, 0.015, hex('#ff7f6b'), 0.03, 0.006, k * 0.035)])]; },
+  wing: k => () => [O(0.12, 0.018, 0.09, hex('#a4adbc'), -0.02, 0, k * 0.07), O(0.1, 0.014, 0.07, hex('#5c6577'), -0.05, 0.002, k * 0.18)] };
+const LOTS = { street: ['shopDINER', 'shopPIZZA', 'shopBOOKS', 'shopEGGS', 'shopBAGEL'], low: ['brownstone0', 'walkup0', 'brownstone1', 'loft', 'walkup1', 'brownstone2', 'walkup2'], high: ['deco0', 'glasshouse0', 'walkup0', 'deco1', 'glasshouse1', 'loft'] };
+let screens = [];
+function cityscape() {
+  screens = [];
+  for (const row of rows) {
+    const { i } = row, past = i - finishRow, before = rowAt(i - 1), after = rowAt(i + 1), lots = row.outerProps = [];
+    if (row.type === 'water') { for (const x of [-13.8, -11, -7.4, 7.4, 10.6, 13.4]) lots.push({ key: 'pilings', x }); continue; }
+    if (row.type !== 'grass') continue;
+    // a kerb wherever the pavement stops
+    if (before && before.type !== 'grass' && before.type !== 'finish') row.group.add(model('kerbnear', () => [F(70, 0.05, 0.09, hex('#efe9de'), 0, 0.01, 0.46)], { cast: false }));
+    if (after && after.type !== 'grass' && after.type !== 'finish') row.group.add(model('kerbfar', () => [F(70, 0.05, 0.09, hex('#efe9de'), 0, 0.01, -0.46)], { cast: false }));
+    if (past > 5 && past < 10) { lots.push({ key: `park${past % 3}`, x: 0 }); }
+    if (past > 9) { if (past < 14) for (let k = -7; k <= 7; k++) lots.push({ key: past < 11 ? LOTS.low[(k * 3 + i + 70) % 7] : LOTS.high[(k * 5 + i * 2 + 70) % 6], x: k * 2.16 + (past % 2) * 0.7 }); continue; }
+    if (i < 0) { for (const s of [1, -1]) for (let x = 8; x < 17; x += 1) { const n = (x * 5 + i * 7 + 90 + s) % 8; lots.push({ key: n === 1 ? 'parktree' : n === 4 ? 'bench' : n === 6 ? 'parkblossom' : 'lawn', x: s * (x - 0.35) }); } }
+    else for (const s of [1, -1]) for (let k = 0; k < 4; k++) {
+      const n = i * 4 + k * 3 + (s > 0 ? 2 : 0) + 3, street = before && before.type !== 'grass';
+      const key = street && k < 3 ? (n % 7 === 3 ? 'billboard' : LOTS.street[n % 5]) : k < 1 ? LOTS.low[n % 7] : k < 2 ? LOTS.low[(n + 3) % 7] : LOTS.high[n % 6], x = s * (8.35 + k * 2.12);
+      lots.push({ key, x });
+      if (key === 'billboard' && !(past > 0 && Math.abs(x) < 9.5)) { const ads = [0, 1, 2].map(a => { const m = model(`advert${a}`, advert(a), { cast: false, material: glowPaint }); m.position.set(x, 2.82, 0.08); row.group.add(m); return m; }); screens.push({ ads, n }); }
+    }
+    if (i % 2 === 0) for (const s of [1, -1]) if (past < 1) lots.push({ key: 'streetlamp', x: s * 6.78 });
+    if (i > 0 && past < 0 && i % 2 === 1 || past === 1) row.pigeons = [0, 1, 2].map(k => ((i * 17 + k * 23) % 11) - 5).filter((x, k, all) => !row.blocked.has(x) && all.indexOf(x) === k && !row.picks.some(p => p.x === x)).map((x, k) => {
+      const bird = new THREE.Group(); bird.add(model('pigeon', PIGEON.body)); bird.wings = [1, -1].map(q => { const w = model(`pigeonwing${q}`, PIGEON.wing(q)); w.position.set(0, 0.2, q * 0.05); bird.add(w); return w; });
+      Object.assign(bird, { home: x + 0.2 - k * 0.15, off: -1, k: k + i }); bird.position.set(bird.home, 0, k * 0.24 - 0.2); row.group.add(bird); return bird;
+    });
+  }
+}
+// Pigeons peck about until a chicken comes too near, then they are off.
+function flutterPigeons(row, dt) {
+  for (const bird of row.pigeons) {
+    const t = clock * 1.3 + bird.k * 2.7;
+    if (bird.off < 0 && phase !== 'clear' && Math.abs(me.row - row.i) <= 1 && Math.abs(me.x - bird.home) < 1.9 && state === 'playing') { bird.off = 0; bird.way = Math.sign(bird.home - me.x) || 1; }
+    if (bird.off >= 0) {
+      bird.off += dt; const u = bird.off, beat = Math.sin(clock * 38 + bird.k); bird.visible = u < 2.2;
+      bird.position.set(bird.home + bird.way * u * (1 + u * 1.6), u * 1.5 + u * u * 0.7, -0.2 - u * 0.8); bird.rotation.set(0, bird.way > 0 ? 0.3 : Math.PI - 0.3, 0.35);
+      bird.wings.forEach((w, j) => { w.rotation.set((j ? 1 : -1) * (0.2 + beat * 0.95), 0, 0); });
+    } else {
+      const peck = Math.max(0, Math.sin(t * 2.1)) ** 6, look = Math.floor(t * 0.7) % 4;
+      bird.rotation.set(0, bird.k * 1.9 + look * 0.5, -peck * 0.75); bird.wings.forEach((w, j) => { w.rotation.set((j ? 1 : -1) * 1.15, 0, 0); });
+    }
+  }
+}
+let rocketAt = 0;
+function cityLights(dt, still) {
+  screens.forEach(({ ads, n }) => ads.forEach((ad, a) => { ad.visible = Math.floor(clock / 1.6 + n) % 3 === a; }));
+  if (phase !== 'clear') { rocketAt = 0.5; return; }
+  if (still || state !== 'playing' || phaseTime > 14 || (rocketAt -= dt) > 0) return;
+  rocketAt = fx(0.75, 0.4); const x = fx(5.5, -5), y = fx(3.4, 2.2), z = -finishRow - fx(3.6, 1.2), tone = hex(['#ff5d73', '#ffd23f', '#5fd3ff', '#9dff8a', '#ffffff'][Math.floor(fx(5))]);
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, up = 1 - i / 13, q = Math.sqrt(Math.max(0, 1 - up * up)); bits.add(x, y, z, Math.cos(a) * q * 3.6, up * 3.6 + 1.6, Math.sin(a) * q * 3.6, i % 4 ? tone : WHITE, fx(1.2, 0.8), fx(1.2, 0.8)); }
+  noise(0.22, 0.05, 420);
+}
+
 // A surfboard: pointed at the nose, square at the tail, curling up at both ends. Its deck sits at water-walking height.
 function board(len, style) {
   const reach = len / 2 + 0.08, wide = x => 0.43 * (x > 0 ? (1 - x ** 2.4) ** 0.72 : (1 - Math.abs(x) ** 7 * 0.72) * (1 - x * x * 0.2)), lift = x => 0.09 * Math.abs(x) ** 5, wood = c('yellow', 0.45), M = c('magenta', 0.05), Y = c('yellow', 0.08), T = c('cyan', -0.1), N = c('blue', -0.45), C = mix(c('red', 0.1), orange, 0.35);
@@ -891,9 +1067,9 @@ const THINGS = {
   tractor: { len: 1.7, by: 'a tractor with no brakes', parts: tractor, wheels: [1, -1].flatMap(k => [[-0.42, 0.46, k * 0.4, 0.46, 0.24, yel], [0.58, 0.27, k * 0.36, 0.27, 0.16, yel]]) },
   pickup: { len: 1.9, styles: 3, by: 'a truck full of turnips', parts: pickup, wheels: [1, -1].flatMap(k => [0.58, -0.58].map(x => [x, 0.25, k * 0.36, 0.25, 0.16])) },
   hay: { len: 1.2, roll: 0.6, by: 'a runaway hay bale', parts: roundBale },
-  taxi: { len: 1.8, by: 'a taxi that did NOT stop', parts: () => [B(1.75, 0.36, 0.8, yel, 0, 0.42, 0), B(0.95, 0.4, 0.7, yel, -0.08, 0.76, 0), B(0.99, 0.26, 0.6, glass, -0.08, 0.76, 0), B(0.75, 0.26, 0.74, glass, -0.08, 0.76, 0), B(0.32, 0.15, 0.2, white, -0.08, 1.04, 0), [-0.6, -0.3, 0, 0.3, 0.6].map((x, i) => B(0.15, 0.08, 0.83, i % 2 ? white : ink, x, 0.45, 0)), wheels(0.21, 0.56, 0.38)] },
-  bus: { len: 3.4, by: 'the number 9 bus', parts: () => [B(3.35, 1.05, 0.86, red, 0, 0.78, 0), [-1.2, -0.6, 0, 0.6, 1.2].map(x => B(0.45, 0.36, 0.9, glass, x, 1, 0)), B(0.06, 0.5, 0.7, glass, 1.67, 0.95, 0), B(3.1, 0.08, 0.9, white, 0, 0.6, 0), B(0.8, 0.12, 0.5, white, -0.7, 1.35, 0), wheels(0.24, 1.1, 0.4)] },
-  icecream: { len: 2.2, by: 'an ice cream truck', parts: () => [B(1.5, 0.95, 0.82, white, -0.3, 0.75, 0), B(0.65, 0.6, 0.8, c('magenta', 0.3), 0.75, 0.55, 0), B(0.3, 0.3, 0.84, glass, 0.82, 0.75, 0), B(1.52, 0.14, 0.86, c('magenta', 0.3), -0.3, 0.45, 0), B(0.8, 0.4, 0.86, glass, -0.35, 0.9, 0), CO(0.2, 0.5, orange, -0.3, 1.42, 0, Math.PI), S(0.24, 0.22, 0.24, c('red', 0.4), -0.3, 1.76, 0), S(0.07, 0.07, 0.07, red, -0.3, 2, 0), wheels(0.22, 0.68, 0.38)] },
+  taxi: { len: 1.8, styles: 2, by: 'a taxi that did NOT stop', parts: taxi, wheels: [1, -1].flatMap(k => [0.56, -0.56].map(x => [x, 0.24, k * 0.34, 0.24, 0.14])) },
+  bus: { len: 3.4, styles: 2, by: 'the number 9 bus', parts: cityBus, wheels: [1, -1].flatMap(k => [1.02, -1.06].map(x => [x, 0.26, k * 0.37, 0.26, 0.15])) },
+  icecream: { len: 2.2, by: 'an ice cream truck', parts: creamVan, wheels: [1, -1].flatMap(k => [0.68, -0.68].map(x => [x, 0.24, k * 0.37, 0.24, 0.15, c('magenta', 0.35)])) },
   buggy: { len: 1.7, styles: 3, by: 'a dune buggy', parts: buggy, wheels: [0.41, -0.41].flatMap(z => [[0.55, 0.27, z, 0.27, 0.17], [-0.53, 0.32, z, 0.32, 0.22]]) },
   crab: { len: 1.5, wobble: true, sideways: true, by: 'a crab with places to be', parts: () => crabBody(red)(), legs: [1, -1].flatMap(k => [
     [k * 0.36, 0.36, 0, k > 0 ? 0 : Math.PI, () => crabLegs(red, k)(), 0.2],
@@ -953,7 +1129,7 @@ const THINGS = {
 // ---- Things to ride (any length) and to stand on ----------------------------------------------
 const RIDES = {
   log: farmLog,
-  barge: len => [B(len, 0.34, 0.84, blu, 0, -0.2, 0), B(len - 0.2, 0.06, 0.68, c('yellow', 0.15), 0, -0.02, 0), [1, -1].map(s => TO(0.14, 0.05, white, s * len * 0.3, -0.18, 0.43)), B(len - 0.04, 0.08, 0.88, white, 0, -0.1, 0)],
+  barge: ferry,
   surfboard: board,
   floe: len => [B(len, 0.26, 0.86, white, 0, -0.12, 0), B(len + 0.14, 0.24, 0.94, mix(white, c('cyan'), 0.5), 0, -0.27, 0), B(0.5, 0.05, 0.14, mix(white, c('cyan'), 0.3), len * 0.2, 0.02, 0.1, 0, 0.5), B(0.3, 0.05, 0.1, mix(white, c('cyan'), 0.3), -len * 0.25, 0.02, -0.15, 0, -0.4)],
   turtles: len => Array.from({ length: Math.max(1, Math.round(len)) }, (_, i) => { const x = -len / 2 + (i + 0.5) * len / Math.round(len); return [S(0.5, 0.24, 0.4, c('green', -0.45), x, -0.2, 0), S(0.36, 0.12, 0.28, grn, x, -0.03, 0), S(0.16, 0.13, 0.14, c('green', 0.15), x + 0.56, -0.16, 0), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, 0.11), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, -0.11), [0.36, -0.36].flatMap(z => [S(0.18, 0.05, 0.12, c('green', 0.15), x + 0.22, -0.24, z), S(0.14, 0.05, 0.1, c('green', 0.15), x - 0.3, -0.24, z)])]; }),
@@ -965,7 +1141,7 @@ const PADS = {
     return [sculpt(new THREE.CylinderGeometry(0.47, 0.4, 0.09, 40, 1, false, 0.3, 5.7), v => { if (v.y > 0 && Math.hypot(v.x, v.z) > 0.4) v.y += 0.03; }, v => { const q = Math.hypot(v.x, v.z); return v.y < 0 ? c('green', -0.45) : q > 0.4 ? c('green', 0.12) : c('green', -0.25); }, 0, -0.055, 0), Array.from({ length: 9 }, (_, i) => { const a = 0.62 + i * 0.63; return F(0.014, 0.008, 0.36, c('green', 0.2), Math.sin(a) * 0.22, 0.0, Math.cos(a) * 0.22, -0.07, a); }),
       [[8, 0.17, 1.05, pink], [6, 0.14, 0.55, pale]].map(([n, l, lean, tone]) => Array.from({ length: n }, (_, i) => again(Q(0.05, l, tone, white, 0, 0, 0, lean), 0.27, 0.02, -0.22, 0, i / n * Math.PI * 2 + lean))), O(0.045, 0.05, 0.045, yel, 0.27, 0.07, -0.22)];
   },
-  crate: () => [B(0.86, 0.42, 0.86, c('yellow', -0.2), 0, -0.2, 0), B(0.9, 0.08, 0.16, brown, 0, 0, 0.3), B(0.9, 0.08, 0.16, brown, 0, 0, -0.3)],
+  crate,
   ring: () => [TO(0.33, 0.15, c('red', 0.15), 0, -0.1, 0, Math.PI / 2), CY(0.3, 0.3, 0.06, white, 0, -0.06, 0), [0, 1, 2, 3].map(i => B(0.14, 0.31, 0.34, white, Math.cos(i * 1.57 + 0.78) * 0.33, -0.1, Math.sin(i * 1.57 + 0.78) * 0.33, 0, -i * 1.57 + 0.78))],
   ice: () => [CY(0.46, 0.5, 0.2, white, 0, -0.1, 0), CY(0.5, 0.42, 0.16, mix(white, c('cyan'), 0.5), 0, -0.26, 0)],
   satellite: () => [B(0.84, 0.1, 0.84, blu, 0, -0.05, 0), [-0.28, 0, 0.28].flatMap(v => [B(0.03, 0.12, 0.86, steel, v, -0.045, 0), B(0.86, 0.12, 0.03, steel, 0, -0.045, v)]), S(0.2, 0.2, 0.2, yel, 0, -0.25, 0)],
@@ -975,7 +1151,7 @@ const PADS = {
 const tree = (a, b) => [CY(0.1, 0.13, 0.5, brown, 0, 0.25, 0), B(0.82, 0.5, 0.82, a, 0, 0.7, 0), B(0.58, 0.4, 0.58, b, 0, 1.1, 0)];
 const palm = () => [0, 1, 2, 3].map(i => CY(0.08, 0.11, 0.4, i % 2 ? brown : c('yellow', -0.4), i * i * 0.02, 0.2 + i * 0.36, 0, 0, 0, -i * 0.08)).concat([0, 1, 2, 3, 4, 5].map(i => S(0.42, 0.05, 0.14, i % 2 ? grn : leaf, 0.2 + Math.cos(i * 1.05) * 0.36, 1.5, -Math.sin(i * 1.05) * 0.36, 0, i * 1.05, -0.35)), [S(0.1, 0.1, 0.1, brown, 0.3, 1.4, 0.1), S(0.1, 0.1, 0.1, brown, 0.1, 1.4, 0.1)]);
 const rock = (a, snow) => [R(0.4, a, 0, 0.22, 0, 0.3, 0.4), R(0.24, mix(a, BLACK, 0.15), 0.28, 0.14, 0.2), snow ? S(0.3, 0.12, 0.3, snow, 0, 0.52, 0) : []];
-const building = (h, a, b) => [F(1.9, h, 0.92, a, 0, h / 2, 0), F(2, 0.14, 0.98, b, 0, h, 0), Array.from({ length: Math.floor(h / 0.6) }, (_, j) => [-0.6, 0, 0.6].map((x, i) => F(0.32, 0.34, 0.06, (i + j * 2) % 3 ? glass : c('yellow', 0.35), x, 0.45 + j * 0.6, 0.46)))];
+
 const PROPS = {
   tree: () => farmTree(c('green', -0.45), c('green', 0.02)),
   apple: () => [farmTree(c('green', -0.38), c('green', 0.14)), [[0.2, 0.86, 0.37], [-0.16, 1.02, 0.35], [-0.42, 0.82, 0.25], [0.46, 0.88, 0.2], [0.05, 0.7, 0.36], [0.22, 1.22, 0.23], [-0.2, 1.3, 0.12], [-0.05, 0.86, 0.44], [0.36, 1.05, -0.12], [-0.4, 1.0, -0.1]].map(p => S(0.065, 0.065, 0.065, red, ...p)), [[0.42, 0.05, 0.28], [-0.3, 0.05, 0.4]].map(p => S(0.055, 0.055, 0.055, red, ...p))],
@@ -1003,11 +1179,30 @@ const PROPS = {
       // some crows cannot take a hint
       O(0.1, 0.075, 0.065, ink, -0.36, 0.93, 0, 0, 0, 0.35), O(0.055, 0.052, 0.05, ink, -0.28, 1.01, 0), place(new THREE.ConeGeometry(0.02, 0.08, 5), orange, -0.21, 1.005, 0, 0, 0, -Math.PI / 2), O(0.012, 0.013, 0.012, white, -0.26, 1.025, 0.043), O(0.08, 0.015, 0.035, ink, -0.48, 0.89, 0, 0, 0, 0.4)];
   },
-  hydrant: () => [CY(0.17, 0.2, 0.55, red, 0, 0.28, 0), S(0.18, 0.14, 0.18, red, 0, 0.56, 0), CY(0.07, 0.07, 0.5, yel, 0, 0.36, 0, 0, 0, Math.PI / 2), CY(0.06, 0.06, 0.1, yel, 0, 0.7, 0)],
-  bin: () => [CY(0.28, 0.23, 0.65, steel, 0, 0.33, 0), CY(0.31, 0.31, 0.08, grey, 0, 0.68, 0.0, 0.12), TO(0.07, 0.02, grey, 0, 0.75, 0), S(0.1, 0.05, 0.06, c('yellow', 0.2), 0.26, 0.6, 0.16, 0, 0, -0.5)],
-  hotdog: () => [B(0.8, 0.42, 0.56, red, 0, 0.45, 0), wheel(0.16, -0.25, 0.3), CY(0.03, 0.03, 0.8, steel, 0, 1, 0), CO(0.55, 0.3, yel, 0, 1.42, 0), CY(0.1, 0.1, 0.4, c('yellow', -0.15), 0.05, 0.74, 0.12, 0, 0, Math.PI / 2), CY(0.06, 0.06, 0.5, c('red', -0.3), 0.05, 0.82, 0.12, 0, 0, Math.PI / 2)],
-  citytree: () => [B(0.74, 0.22, 0.74, c('orange', -0.45), 0, 0.11, 0), CY(0.06, 0.08, 0.6, brown, 0, 0.45, 0), S(0.38, 0.4, 0.38, grn, 0, 0.98, 0)],
-  tower1: () => building(2.4, c('orange', -0.35), white), tower2: () => building(3.2, c('blue', -0.4), steel), tower3: () => building(1.8, c('magenta', -0.35), white),
+  hydrant: () => [CR(0.2, 0.22, 0.07, hex('#a82a26'), 0, 0.035, 0), CR(0.13, 0.15, 0.42, red, 0, 0.27, 0), CR(0.175, 0.175, 0.05, hex('#a82a26'), 0, 0.47, 0), O(0.15, 0.13, 0.15, red, 0, 0.5, 0), CY(0.045, 0.05, 0.08, PETAL, 0, 0.64, 0), CR(0.075, 0.075, 0.44, red, 0, 0.35, 0, 0, 0, Math.PI / 2), [1, -1].map(k => CY(0.085, 0.085, 0.05, PETAL, k * 0.22, 0.35, 0, 0, 0, Math.PI / 2)), CR(0.095, 0.095, 0.12, red, 0, 0.33, 0.15, Math.PI / 2), CY(0.1, 0.1, 0.05, PETAL, 0, 0.33, 0.22, Math.PI / 2),
+    // a puddle, and a duckling who has claimed it
+    O(0.34, 0.01, 0.2, hex('#8fc6e8'), 0.12, 0.012, 0.3), O(0.075, 0.06, 0.06, PETAL, 0.33, 0.07, 0.32), O(0.045, 0.045, 0.042, PETAL, 0.38, 0.14, 0.33), CO(0.018, 0.045, orange, 0.435, 0.135, 0.335, 0, 0, -Math.PI / 2), S(0.008, 0.01, 0.008, ink, 0.4, 0.15, 0.37)],
+  mailbox: () => { const blue = hex('#2f6fb7'), dark = hex('#1f4d85'); return [[1, -1].flatMap(a => [1, -1].map(b => F(0.05, 0.14, 0.05, dark, a * 0.17, 0.07, b * 0.13))), B(0.46, 0.5, 0.38, blue, 0, 0.38, 0), CR(0.19, 0.19, 0.46, blue, 0, 0.62, 0, 0, 0, Math.PI / 2), F(0.34, 0.05, 0.04, dark, 0, 0.66, 0.18, -0.4), F(0.26, 0.17, 0.02, white, 0, 0.42, 0.195), [1, -1].map(k => F(0.16, 0.015, 0.02, blue, k * 0.055, 0.44, 0.2, 0, 0, k * 0.6)), F(0.09, 0.13, 0.015, hex('#ffd9e0'), 0.1, 0.72, 0.17, -0.3, 0, 0.3)]; },
+  papers: () => [['#e4572e', -0.26], ['#2a9d8f', 0.02], ['#f2b134', 0.3]].map(([tone, x], i) => [B(0.24, 0.42, 0.28, hex(tone), x, 0.42, 0), F(0.18, 0.2, 0.02, hex('#d6ecf5'), x, 0.46, 0.14), F(0.12, 0.15, 0.025, white, x, 0.45, 0.14), [0, 1].map(j => F(0.09, 0.012, 0.03, ink, x, 0.49 - j * 0.035, 0.142)), CY(0.03, 0.04, 0.22, ink, x, 0.11, 0), F(0.2, 0.03, 0.22, ink, x, 0.015, 0)]),
+  bench: () => { const wood = hex('#b9793f'), iron = hex('#2f4a43'); return [[0, 1, 2].map(i => B(0.84, 0.035, 0.09, wood, 0, 0.27, -0.02 + i * 0.11)), [0, 1, 2].map(i => B(0.84, 0.08, 0.03, wood, 0, 0.38 + i * 0.1, -0.13 - i * 0.02, -0.15)), [1, -1].map(k => [F(0.04, 0.28, 0.05, iron, k * 0.36, 0.14, 0.18), F(0.04, 0.62, 0.05, iron, k * 0.36, 0.31, -0.14, -0.1), F(0.045, 0.03, 0.36, iron, k * 0.4, 0.42, 0.03)]), F(0.2, 0.012, 0.16, white, -0.18, 0.295, 0.08, 0, 0.3), CR(0.04, 0.03, 0.11, white, 0.2, 0.34, 0.08), CR(0.042, 0.042, 0.02, hex('#7b4a32'), 0.2, 0.4, 0.08)]; },
+  planter: () => [B(0.8, 0.3, 0.42, hex('#c9b8a0'), 0, 0.16, 0), F(0.84, 0.05, 0.46, hex('#e6d9c4'), 0, 0.3, 0), [-0.26, 0, 0.26].map((x, i) => billow(0.18, 0.8, LEAFY, SPRING, x, 0.4, 0)), [[-0.3, '#ff7f92'], [-0.12, '#ffd23f'], [0.06, '#ffffff'], [0.2, '#c77dff'], [0.33, '#ff7f92']].map(([x, tone], i) => daisy(0.085, 6, hex(tone), i === 1 ? brown : yel, x, 0.53 + i % 2 * 0.05, 0.1 - i % 2 * 0.08, -0.8, 0, i))],
+  streetlamp: () => { const iron = hex('#2f4a43'); return [CR(0.07, 0.09, 0.12, iron, 0, 0.06, 0), CY(0.025, 0.035, 1.35, iron, 0, 0.75, 0), CR(0.05, 0.05, 0.03, iron, 0, 1.1, 0), CR(0.09, 0.05, 0.05, iron, 0, 1.44, 0), O(0.1, 0.13, 0.1, hex('#fff0b8'), 0, 1.57, 0), CO(0.09, 0.09, iron, 0, 1.73, 0), O(0.13, 0.07, 0.13, SPRING, 0, 1.0, 0), Array.from({ length: 7 }, (_, i) => S(0.04, 0.04, 0.04, hex(i % 2 ? '#ff7f92' : '#c77dff'), Math.cos(i * 0.9) * 0.11, 1.0 - i % 3 * 0.025, Math.sin(i * 0.9) * 0.11))]; },
+  lawn: () => [F(1.01, 0.03, 1.02, hex('#7cb95c'), 0, 0.015, 0), again(place(new THREE.CircleGeometry(0.055, 6), white), 0.2, 0.05, 0.25, -1.3), again(place(new THREE.CircleGeometry(0.055, 6), PETAL), -0.28, 0.05, -0.1, -1.3), [-0.1, 0.32, -0.35].map((x, i) => place(new THREE.ConeGeometry(0.025, 0.14, 3), LEAFY, x, 0.08, 0.3 - i * 0.28))],
+  parktree: () => [PROPS.lawn(), PROPS.tree()], parkblossom: () => [PROPS.lawn(), PROPS.blossom()],
+  // Central Park: lawns, trees, a winding path and picnics
+  ...Object.fromEntries([0, 1, 2].map(n => [`park${n}`, () => [F(34, 0.03, 1.02, hex(n % 2 ? '#7cb95c' : '#84c263'), 0, 0.015, 0), F(1.3, 0.02, 1.04, hex('#ecd9b0'), Math.sin(n * 2.1) * 0.5, 0.035, 0), Array.from({ length: 15 }, (_, i) => { const x = (i - 7) * 2.05 + (n - 1) * 0.65, kind = (i * 3 + n * 2) % 5; return Math.abs(x) < 1.4 ? [] : (kind === 0 ? PROPS.tree() : kind === 1 ? PROPS.blossom() : kind === 2 && n === 1 ? PROPS.bench() : kind === 3 && n === 0 ? [[-1, 0, 1].map(a => [-1, 0, 1].map(b => F(0.2, 0.02, 0.2, (a + b) % 2 ? hex('#e4572e') : white, a * 0.2, 0.05, b * 0.2))), B(0.18, 0.13, 0.13, hex('#b9793f'), 0.1, 0.13, 0.05)] : [billow(0.24, 0.75, LEAFY, SPRING, 0, 0.12, 0), S(0.04, 0.04, 0.04, hex('#ff7f92'), 0.05, 0.3, 0.1)]).flat(Infinity).map(part => again(part, x, 0.02, 0)); })]])),
+  pilings: () => [[-0.16, 0.7], [0.02, 0.85], [0.18, 0.62]].map(([x, h]) => [CR(0.06, 0.07, h, hex('#7a5638'), x, h / 2 - 0.5, -0.46), CR(0.065, 0.065, 0.03, white, x, h - 0.5, -0.46)]).concat([place(new THREE.TorusGeometry(0.2, 0.02, 5, 14).scale(1, 1, 0.5), hex('#f0dfb8'), 0, 0, -0.46, Math.PI / 2)]),
+  bin: () => {                                                   // occupied
+    const tin = hex('#aab4bd'), dark = hex('#7d8892'), fur = hex('#8b8d96'), mask = hex('#33363f');
+    return [CR(0.26, 0.21, 0.56, tin, 0, 0.28, 0), Array.from({ length: 14 }, (_, i) => F(0.022, 0.5, 0.022, dark, Math.cos(i * 0.449) * 0.24, 0.28, Math.sin(i * 0.449) * 0.24, 0, -i * 0.449)), [0.05, 0.54].map(y => place(new THREE.TorusGeometry(y < 0.1 ? 0.215 : 0.262, 0.018, 5, 24), dark, 0, y, 0, Math.PI / 2)), CR(0.23, 0.23, 0.02, mask, 0, 0.55, 0), CR(0.28, 0.28, 0.035, tin, -0.3, 0.3, 0.12, 0, 0.3, 1.25), B(0.06, 0.03, 0.03, dark, -0.33, 0.32, 0.12),
+      O(0.15, 0.13, 0.135, fur, 0.02, 0.68, 0), O(0.125, 0.045, 0.04, mask, 0.02, 0.7, 0.105), O(0.05, 0.04, 0.06, white, 0.02, 0.645, 0.13), O(0.02, 0.016, 0.016, ink, 0.02, 0.66, 0.19), [1, -1].map(k => [O(0.018, 0.02, 0.012, white, 0.02 + k * 0.05, 0.705, 0.143), O(0.01, 0.012, 0.008, ink, 0.02 + k * 0.05, 0.705, 0.154), CO(0.04, 0.07, fur, 0.02 + k * 0.095, 0.79, 0), O(0.04, 0.03, 0.035, mask, 0.02 + k * 0.15, 0.575, 0.17)]), billow(0.15, 0.75, hex('#56606f'), hex('#8792a3'), 0.34, 0.1, 0.13), place(new THREE.ConeGeometry(0.055, 0.08, 6), hex('#8792a3'), 0.34, 0.24, 0.13, Math.PI), TO(0.022, 0.01, yel, 0.34, 0.21, 0.13, Math.PI / 2), sculpt(new THREE.CylinderGeometry(1, 1, 0.03, 3, 1), v => v.set(v.x * 0.1, v.y, v.z * 0.13), PETAL, 0.1, 0.02, 0.33), S(0.022, 0.012, 0.022, red, 0.1, 0.04, 0.32)];
+  },
+  hotdog: () => { const bun = hex('#e0a458'), cart = hex('#d8392f'); return [B(0.78, 0.36, 0.46, cart, 0, 0.42, 0), F(0.8, 0.05, 0.48, white, 0, 0.36, 0), B(0.84, 0.05, 0.52, mix(steel, WHITE, 0.4), 0, 0.62, 0), [0.24, -0.24].map(z => buggyWheel(0.17, 0.05)().flat(Infinity).map(part => again(part, -0.2, 0.17, z))), [0.18, -0.18].map(z => CY(0.02, 0.02, 0.3, ink, 0.3, 0.13, z)), rod([0.38, 0.55, 0], [0.56, 0.6, 0], 0.02, ink), CY(0.018, 0.018, 0.75, white, -0.05, 1.0, -0.1),
+    Array.from({ length: 10 }, (_, i) => sculpt(new THREE.CylinderGeometry(0.02, 0.5, 0.24, 3, 1, false, i * Math.PI / 5, Math.PI / 5), v => v, i % 2 ? PETAL : cart, -0.05, 1.4, -0.1)), S(0.03, 0.04, 0.03, PETAL, -0.05, 1.54, -0.1),
+    // sample
+    pill(0.44, 0.13, 0.2, bun, 0.1, 0.71, 0.08), pill(0.5, 0.1, 0.09, hex('#b5432e'), 0.1, 0.785, 0.08), Array.from({ length: 9 }, (_, i) => S(0.026, 0.016, 0.02, PETAL, -0.08 + i * 0.045, 0.835, 0.08 + (i % 2 - 0.5) * 0.05)), [['#e4342e', -0.24], ['#ffd23f', -0.33]].map(([tone, x]) => [CR(0.028, 0.032, 0.12, hex(tone), x, 0.71, 0.14), CO(0.02, 0.05, hex(tone), x, 0.79, 0.14)])]; },
+  citytree: () => [F(0.7, 0.03, 0.7, hex('#6b4a33'), 0, 0.015, 0), [1, -1].map(k => [[0.16, 0.28].map(y => [F(0.74, 0.02, 0.02, ink, 0, y, k * 0.36), F(0.02, 0.02, 0.74, ink, k * 0.36, y, 0)]), [-2, -1, 0, 1, 2].map(i => [F(0.018, 0.32, 0.018, ink, i * 0.18, 0.16, k * 0.36), F(0.018, 0.32, 0.018, ink, k * 0.36, 0.16, i * 0.18)])]), [[-0.2, '#ff7f92'], [0.05, '#ffd23f'], [0.22, '#ffffff']].map(([x, tone]) => [billow(0.09, 0.7, LEAFY, SPRING, x, 0.08, 0.2), S(0.035, 0.035, 0.035, hex(tone), x, 0.17, 0.23)]), farmTree(c('green', -0.42), c('green', 0.08), 0.92)],
+  ...Object.fromEntries([0, 1, 2].flatMap(n => [[`brownstone${n}`, () => brownstone(n)], [`walkup${n}`, () => walkup(n)], [`glasshouse${n}`, () => glasshouse(n % 2)], [`deco${n}`, () => deco(n % 2)]])), loft, billboard: billboardHouse, ...Object.fromEntries(Object.keys(SHOPS).map(name => [`shop${name}`, () => shop(name)])),
   palm, umbrella: () => [CY(0.03, 0.03, 1.2, white, 0, 0.6, 0), CO(0.62, 0.36, red, 0, 1.25, 0), CO(0.36, 0.22, white, 0, 1.36, 0), B(0.5, 0.05, 0.8, c('cyan', 0.2), 0.05, 0.03, 0)],
   castle: () => [B(0.6, 0.4, 0.5, c('yellow', -0.12), 0, 0.2, 0), [[0.32, 0.26], [-0.32, 0.26], [0.32, -0.26], [-0.32, -0.26]].flatMap(([x, z]) => [CY(0.14, 0.16, 0.6, c('yellow', -0.05), x, 0.3, z), CO(0.17, 0.2, c('yellow', -0.25), x, 0.7, z)]), CY(0.015, 0.015, 0.4, ink, 0, 0.6, 0), B(0.2, 0.12, 0.02, red, 0.1, 0.74, 0)],
   bucket: () => [CY(0.28, 0.2, 0.42, blu, 0, 0.21, 0), CY(0.25, 0.25, 0.06, c('yellow', -0.1), 0, 0.42, 0), TO(0.25, 0.02, white, 0, 0.45, 0, 0.4), CY(0.02, 0.02, 0.5, red, 0.4, 0.2, 0.1, 0, 0, 0.3)],
@@ -1034,7 +1229,7 @@ const PROPS = {
   crystal: () => [CO(0.16, 0.9, mag, 0, 0.45, 0), CO(0.12, 0.6, c('magenta', 0.35), 0.22, 0.28, 0.08, 0, 0, -0.4), CO(0.12, 0.55, c('cyan', 0.2), -0.2, 0.26, 0.05, 0, 0, 0.45)],
   // The big thing to find behind each finish line.
   barn: farmBarn, windmill, millsails,
-  skyscraper: () => [building(5, c('blue', -0.3), white), B(1.2, 1, 0.7, c('blue', -0.15), 0, 5.5, 0), CO(0.3, 1.6, steel, 0, 6.7, 0)],
+  skyscraper: eggTower, liberhen,
   lighthouse: () => [0, 1, 2, 3, 4].map(i => CY(0.75 - i * 0.08, 0.83 - i * 0.08, 0.75, i % 2 ? white : red, 0, 0.38 + i * 0.75, 0)).concat([CY(0.6, 0.6, 0.1, ink, 0, 3.8, 0), CY(0.3, 0.3, 0.5, c('yellow', 0.4), 0, 4.1, 0), CO(0.48, 0.5, red, 0, 4.6, 0)]),
   igloo: () => [S(1.6, 1.4, 1.4, white, 0, 0, 0), [0.35, 0.75, 1.1].map(y => TO(Math.sqrt(1 - (y / 1.4) ** 2) * 1.5, 0.04, mix(white, c('cyan'), 0.5), 0, y, 0, Math.PI / 2)), CY(0.6, 0.6, 0.8, white, 0, 0.2, 1.4, Math.PI / 2), CY(0.42, 0.42, 0.84, ink, 0, 0.2, 1.42, Math.PI / 2)],
   volcano: () => {
@@ -1261,8 +1456,8 @@ const PROPS = {
 const WORLDS = [
   { name: "Old MacCluck's Farm", hint: 'Hear a rumble? Let the bulls go first!', stampede: true, steam: true, ground: [c('green', -0.18), c('green', -0.26)], road: mix(c('orange', -0.5), c('yellow', -0.5), 0.5), dash: c('yellow', -0.3), water: c('blue', -0.15), sky: c('cyan', 0.3), fleck: c('yellow', 0.3),
     block: ['bale', 'tree', 'apple', 'pumpkin', 'scarecrow', 'barrow', 'milkcans', 'sunflowers'], outer: ['tree', 'apple', 'tree', 'bale'], cars: ['tractor', 'pickup', 'hay'], ride: 'log', pad: 'lily', landmark: 'barn', beside: 'windmill', farm: true, train: red, air: { color: c('yellow', 0.5), vy: 0.15, size: 0.09 }, root: 262, tempo: 0.19 },
-  { name: 'Cluck York City', hint: 'Honk honk! Look both ways!', ground: [steel, mix(steel, BLACK, 0.1)], road: c('muted', -0.35), dash: yel, water: c('blue', -0.45), sky: c('blue', 0.2), fleck: grey,
-    block: ['hydrant', 'bin', 'hotdog', 'citytree'], outer: ['tower1', 'tower2', 'tower3'], wide: true, cars: ['taxi', 'bus', 'icecream'], ride: 'barge', pad: 'crate', landmark: 'skyscraper', train: steel, air: { color: white, vy: -0.4, size: 0.08 }, root: 220, tempo: 0.17 },
+  { name: 'Cluck York City', hint: 'Honk honk! Look both ways!', city: true, ground: [hex('#d3cbbd'), hex('#c8bfb0')], road: hex('#4b4f5b'), dash: yel, water: hex('#3c7fb0'), sky: hex('#a8d4f0'), fleck: grey,
+    block: ['hydrant', 'bin', 'hotdog', 'citytree', 'mailbox', 'papers', 'bench', 'planter'], outer: ['streetlamp', 'streetlamp', 'streetlamp'], wide: true, cars: ['taxi', 'bus', 'icecream'], ride: 'barge', pad: 'crate', landmark: 'skyscraper', beside: 'liberhen', train: steel, air: { color: white, vy: -0.4, size: 0.08 }, root: 220, tempo: 0.17 },
   { name: 'Beaky Beach', hint: 'Watch for shadows — the seagulls want fries!', gulls: true, ground: [c('yellow', 0.35), c('yellow', 0.26)], road: c('yellow', -0.22), dash: c('yellow', 0.2), water: mix(c('cyan', 0.2), c('blue'), 0.25), sky: c('cyan', 0.5), fleck: white,
     block: ['umbrella', 'castle', 'bucket', 'palm'], outer: ['palm', 'umbrella', 'palm', 'castle'], cars: ['buggy', 'crab', 'ball'], ride: 'surfboard', pad: 'ring', landmark: 'lighthouse', train: c('cyan'), air: { color: white, vy: 0.1, size: 0.07 }, root: 294, tempo: 0.2 },
   { name: 'Frosty Feathers', hint: 'Giant footprints? Watch for Yetis & Mammoths!', yeti: true, ground: [mix(white, c('blue'), 0.24), mix(white, c('blue'), 0.33)], road: mix(c('blue', 0.35), c('muted'), 0.45), dash: white, water: c('blue', -0.5), sky: mix(white, c('blue'), 0.35), fleck: mix(white, c('cyan'), 0.4),
@@ -1742,6 +1937,12 @@ function strip(type, i) {
   const w = level % WORLDS.length, variant = ((i % 4) + 4) % 4, key = `${w}-${type}-${variant}`;
   const scatter = n => Array.from({ length: n }, (_, j) => [((j * 7.31 + variant * 3.7) % 34) - 17, ((j * 0.37 + variant * 0.21) % 0.8) - 0.4]);
   return model(key, () => {
+    if (world.city && type === 'grass') return [F(70, 0.6, 1.02, mix(world.ground[variant % 2], BLACK, 0.14), 0, -0.31, 0),
+      Array.from({ length: 36 }, (_, j) => F(0.965, 0.02, 0.965, mix(world.ground[variant % 2], (j * 7 + variant * 3) % 5 > 2 ? WHITE : BLACK, ((j * 11 + variant * 5) % 7) * 0.011), j - 17.5, -0.005, 0)),
+      scatter(9).map(([x, z], j) => j % 3 ? again(place(new THREE.CircleGeometry(0.045, 6).scale(1.4, 1, 1), mix(SPRING, PETAL, (j % 4) * 0.25)), x, 0.012, z, -Math.PI / 2, 0, j) : place(new THREE.ConeGeometry(0.02, 0.1, 3), LEAFY, Math.round(x), 0.04, z))];
+    if (world.city && type === 'road') { const tar = mix(world.road, BLACK, 0.16), worn = mix(world.road, WHITE, 0.62), cover = mix(world.road, BLACK, 0.4); return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), [0.26, -0.26].map(z => F(70, 0.008, 0.2, mix(world.road, BLACK, 0.07), 0, -0.049, z)),
+      Array.from({ length: 18 }, (_, j) => F(1.0, 0.012, 0.06, j % 2 ? mix(world.dash, world.road, 0.1) : world.dash, j * 2.1 - 17.8, -0.044, -0.5)), [-2, -1, 0, 1, 2].map(k => F(0.2, 0.012, 0.8, worn, k * 0.38 + 3, -0.044, 0)),
+      scatter(7).map(([x, z], j) => F(0.7 + j % 3 * 0.3, 0.008, 0.025, tar, x, -0.045, z * 0.8, 0, 0.5 + j)), [-8.4 + variant * 1.7, 0.4 - variant * 1.9 + (variant === 0 ? -1.2 : 0), 9.6 + variant].map(x => [CR(0.21, 0.21, 0.02, cover, x, -0.052, 0.05), CR(0.17, 0.17, 0.022, mix(cover, steel, 0.25), x, -0.051, 0.05), [-0.08, 0, 0.08].map(q => F(0.24, 0.012, 0.022, cover, x, -0.038, 0.05 + q))])]; }
     if (world.farm && type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0),
       scatter(46).map(([x, z], j) => [-1, 0, 1].map(k => place(new THREE.ConeGeometry(0.022, 0.13 + (j % 3) * 0.03, 3), mix(world.ground[0], j % 2 ? WHITE : BLACK, 0.17), x + k * 0.04, 0.05, z, 0, j, -k * 0.35))),
       scatter(19).map(([x, z], j) => { const px = x * 0.93 + 0.6, tone = [white, white, PETAL, c('magenta', 0.5)][j % 4]; return [place(new THREE.CircleGeometry(0.062, 6), tone, px, 0.05, -z, -1.35, 0, j), place(new THREE.CircleGeometry(0.024, 6), tone === PETAL ? orange : yel, px, 0.058, -z, -1.35)]; })];
@@ -1750,6 +1951,7 @@ function strip(type, i) {
       scatter(12).map(([x, z], j) => S(0.05 + j % 3 * 0.015, 0.03, 0.045, mix(grey, world.road, 0.35), -x, -0.04, z))]; }
     if (type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0), scatter(22).map(([x, z], j) => j % 3 ? F(0.07, 0.1, 0.07, mix(world.ground[0], BLACK, 0.15), x, 0.03, z) : F(0.1, 0.06, 0.1, world.fleck, x, 0.02, z))];
     if (type === 'road') return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), Array.from({ length: 18 }, (_, j) => F(0.8, 0.03, 0.07, world.dash, j * 2.4 - 20.4, -0.045, -0.5)), scatter(10).map(([x, z]) => F(0.16, 0.02, 0.1, mix(world.road, BLACK, 0.2), x, -0.045, z * 0.7))];
+    if (world.city && type === 'rail') return [F(70, 0.5, 1.02, hex('#8d857d'), 0, -0.3, 0), Array.from({ length: 50 }, (_, j) => F(0.24, 0.05, 0.84, hex('#6b4c38'), j * 0.7 - 17, -0.035, 0)), [0.26, -0.26].map(z => [F(70, 0.06, 0.05, hex('#dfe5ea'), 0, 0.01, z), F(70, 0.02, 0.12, hex('#5b5350'), 0, -0.03, z)]), [0.47, -0.47].map(z => [F(70, 0.07, 0.09, PETAL, 0, -0.01, z), Array.from({ length: 58 }, (_, j) => F(0.12, 0.075, 0.095, ink, j * 0.6 - 17, -0.009, z))]), scatter(40).map(([x, z], j) => F(0.07, 0.04, 0.06, hex(j % 2 ? '#a69e95' : '#746c65'), x, -0.035, z, 0, j))];
     if (type === 'rail') return [F(70, 0.5, 1.02, mix(world.road, grey, 0.4), 0, -0.3, 0), Array.from({ length: 50 }, (_, j) => F(0.22, 0.06, 0.86, brown, j * 0.7 - 17, -0.03, 0)), [0.26, -0.26].map(z => F(70, 0.07, 0.07, steel, 0, 0.01, z))];
     if (type === 'trail') { const dirt = mix(world.road, c('yellow', 0.2), 0.45), print = mix(dirt, BLACK, 0.35); return [F(70, 0.5, 1.02, dirt, 0, -0.3, 0),
       Array.from({ length: 44 }, (_, j) => { const x = j * 0.8 - 17, z = ((j * 0.37 + variant * 0.2) % 0.7) - 0.35; return [F(0.13, 0.02, 0.06, print, x, -0.043, z - 0.045), F(0.13, 0.02, 0.06, print, x, -0.043, z + 0.045)]; }),
@@ -1912,7 +2114,7 @@ function buildLevel(n) {
         for (let x = 0; ;) {
           const len = Math.max(2, Math.round((rnd(2.6, 4.4) - hard * 0.15) * 2) / 2), wait = rnd(1.5, 2.2 + Math.min(hard, 8) * 0.12);
           if (x + len + 1 > WRAP) break;
-          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style)); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
+          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : world.ride === 'barge' ? (row.items.length + i) % 3 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style)); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
           row.items.push({ start: x + len / 2, len, mesh });
           x += len + wait;
         }
@@ -1951,7 +2153,7 @@ function buildLevel(n) {
         [-8.5, -5.7].map(x => wheelPair(x, 0.24, red)),
         // Couplers between cars
         [-4.55, 0.6, 4.6].map(x => B(0.65, 0.14, 0.26, ink, x, 0.38, 0)),
-      ] : () => [0, 1, 2, 3].map(k => [B(4.6, 1.15, 0.84, k === 3 ? world.train : mix(world.train, WHITE, 0.25), k * 4.8 - 7.2, 0.75, 0), [-1.5, -0.5, 0.5, 1.5].map(x => B(0.6, 0.4, 0.88, glass, k * 4.8 - 7.2 + x, 0.95, 0)), B(4.62, 0.12, 0.88, white, k * 4.8 - 7.2, 0.5, 0), B(4.4, 0.2, 0.6, ink, k * 4.8 - 7.2, 0.14, 0)]).concat([[B(0.5, 0.8, 0.7, world.train, 9.55, 0.6, 0), S(0.1, 0.14, 0.14, c('yellow', 0.5), 9.82, 0.6, 0)]]));
+      ] : subway);
       row.train.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.train);
       const signal = put(row, 'signal', EDGE + 1); signal.position.z = 0.42;
       row.lamps = [-0.17, 0.17].map(x => { const lamp = new THREE.Mesh(lamps.geometry, lamps.off); lamp.position.set(EDGE + 1 + x, 0.8, 0.53); row.group.add(lamp); return lamp; });
@@ -2042,6 +2244,7 @@ function buildLevel(n) {
   corn = 0; feast = null; cobs = rows.reduce((sum, row) => sum + row.picks.filter(p => !p.gold).length, 0);
   for (const row of rows) for (const pick of row.picks) if (!strollTo(pick.x, row.i)) { row.blocked.clear(); row.innerProps.length = 0; }
   if (world.farm) farmland();
+  screens = []; if (world.city) cityscape();
   // The coop, the landmark, and clear ground round them.
   for (const row of rows) if (row.i > finishRow && row.i < finishRow + 5) {
     row.innerProps = row.innerProps.filter(p => Math.abs(p.x) >= 9.5);
@@ -2857,6 +3060,7 @@ function draw(dt) {
   gallop(state === 'playing' ? herdNoise * 0.8 : 0, herdRate);
 
   if (sails && !still) sails.rotation.z -= dt * (phase === 'clear' ? 4 : 1.1);
+  if (world.city) cityLights(dt, still);
   // Rows near the camera.
   const middle = Math.round(me.row);
   for (const row of rows) {
@@ -2866,6 +3070,7 @@ function draw(dt) {
       const b = row.bug, t = clock * 0.55 + row.i * 1.7, x = b.home + Math.sin(t) * 1.6 + Math.sin(t * 2.3) * 0.5, z = Math.cos(t * 1.4) * 0.45, beat = Math.sin(clock * 21 + row.i);
       b.rotation.y = Math.atan2(x - b.position.x, z - b.position.z) + Math.PI; b.position.set(x, 0.95 + Math.sin(t * 3.1) * 0.22 + beat * 0.03, z); b.wings.forEach((w, j) => { w.rotation.z = (j ? -1 : 1) * (0.45 + beat * 0.75); });
     }
+    if (row.pigeons) flutterPigeons(row, still ? 0 : dt);
     if (row.type === 'road') for (const item of row.items) {
       const { mesh, thing } = item, x = mesh.position.x = itemX(row, item);
       if (thing.roll) { mesh.position.y = thing.roll - 0.05; mesh.rotation.z = -x / thing.roll; }
