@@ -430,6 +430,8 @@ function sculpt(geometry, shape, shade, ...at) {
 const O = (rx, ry, rz, color, ...at) => sculpt(new THREE.SphereGeometry(1, 14, 10), v => v.set(v.x * rx, v.y * ry, v.z * rz), color, ...at);
 // A feather growing up from its root, broad near the end, running from one colour to another.
 const Q = (w, l, root, tip, ...at) => sculpt(new THREE.SphereGeometry(1, 6, 6), v => { const t = (v.y + 1) / 2; v.set(v.x * w * (0.55 + t * 0.6), t * l, v.z * 0.022); }, v => mix(root, tip, ((v.y + 1) / 2) ** 1.5), ...at);
+// A lock of fur: like a feather, but fuller, and drawn out to a point with a slight curl.
+const lock = (w, l, root, tip, ...at) => sculpt(new THREE.SphereGeometry(1, 7, 7), v => { const t = (v.y + 1) / 2, k = Math.min(1, 1.25 * (1 - t) ** 0.55 + 0.12); v.set(v.x * w * k * 1.1, t * l, v.z * 0.05 * k - t * t * l * 0.12); }, v => mix(root, tip, ((v.y + 1) / 2) ** 1.4), ...at);
 // Move or turn something already placed.
 const again = (part, ...at) => place(part.geometry, part.color, ...at);
 // A collar of feathers hanging round the neck.
@@ -446,7 +448,7 @@ function bend(r0, r1, curve, ref, col0, col1, ...at) {
 }
 
 function merge(parts) {
-  parts = parts.flat(3);
+  parts = parts.flat(Infinity);
   const count = parts.reduce((sum, p) => sum + p.geometry.attributes.position.count, 0);
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), color = new Float32Array(count * 3);
   let at = 0;
@@ -472,6 +474,342 @@ function model(key, parts, { cast = true, material = paint } = {}) {
   mesh.castShadow = cast; mesh.receiveShadow = true;
   return mesh;
 }
+
+// ---- Dinosaurs: one smooth hide from tail tip to neck -------------------------------------------
+// `points` run along the spine as [x, y, half height, half width]; shade(t, up, side) colours it, up being 1 along the back.
+function spine(points, shade, rings = 26) {
+  const last = points.length - 1, at = t => { const f = clamp(t, 0, 1) * last, i = Math.min(last - 1, Math.floor(f)), k = f - i, a = points[Math.max(0, i - 1)], b = points[i], d = points[i + 1], e = points[Math.min(last, i + 2)];
+    return b.map((_, j) => 0.5 * (2 * b[j] + (d[j] - a[j]) * k + (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j]) * k * k + (3 * b[j] - a[j] - 3 * d[j] + e[j]) * k * k * k)); };
+  return sculpt(new THREE.CylinderGeometry(1, 1, 1, 16, rings), v => {
+    const t = v.y + 0.5, [x, y, h, w] = at(t), a = at(t - 0.02), b = at(t + 0.02), l = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l;
+    v.set(x + ty * v.x * h, y - tx * v.x * h, v.z * w);
+  }, v => shade(v.y + 0.5, -v.x, v.z));
+}
+// A rounded block of a head, shaped by (forward -1..1) => [height, width, lift].
+const snoutOf = (l, form, shade, ...at) => sculpt(new THREE.SphereGeometry(1, 20, 14), v => {
+  const k = (Math.abs(v.x) ** 2.8 + Math.abs(v.y) ** 2.8 + Math.abs(v.z) ** 2.8) ** (-1 / 2.8), [h, w, lift = 0] = form(v.x * k); v.set(v.x * k * l, v.y * k * h + lift, v.z * k * w);
+}, shade, ...at);
+const dinoEye = (x, y, z, r, iris) => { const s = Math.sign(z); return [O(r, r * 1.1, r * 0.65, white, x, y, z), O(r * 0.62, r * 0.74, r * 0.35, iris, x + r * 0.2, y, z + s * r * 0.42), O(r * 0.36, r * 0.55, r * 0.3, ink, x + r * 0.28, y, z + s * r * 0.56), O(r * 0.16, r * 0.16, r * 0.12, WHITE, x + r * 0.42, y + r * 0.3, z + s * r * 0.8)]; };
+const REX = { hide: mix(c('green', -0.12), c('cyan', -0.2), 0.12), dark: c('green', -0.58), belly: mix(c('yellow', 0.5), c('green', 0.3), 0.25), claw: mix(white, c('yellow', 0.4), 0.3) };
+const TRIKE = { hide: c('magenta', -0.08), dark: c('magenta', -0.5), belly: mix(c('magenta', 0.6), c('yellow', 0.6), 0.4), claw: mix(white, c('yellow', 0.4), 0.3) };
+const striped = (k, bands, lo = 0, hi = 1) => (t, up) => {
+  const coat = mix(k.hide, k.belly, THREE.MathUtils.smoothstep(-up, 0.25, 0.75)), stripe = up > 0.05 && t > lo && t < hi ? clamp(Math.sin(t * bands) * 3 - 1.2, 0, 1) * clamp((up - 0.05) * 3, 0, 1) : 0;
+  return mix(coat, k.dark, stripe * 0.8 + clamp(up - 0.8, 0, 1));
+};
+// Legs hang from the hip, so they can stride.
+const rexLeg = () => [O(0.24, 0.29, 0.13, REX.hide, 0, -0.08, 0, 0, 0, 0.2), bend(0.115, 0.07, (p, t) => p.set(0.1 - t * 0.26, -0.22 - t * 0.24, 0), new V3(0, 0, 1), REX.hide, REX.hide), bend(0.075, 0.065, (p, t) => p.set(-0.15 + t * 0.13, -0.44 - t * 0.26, 0), new V3(0, 0, 1), REX.hide, REX.dark),
+  O(0.118, 0.118, 0.112, REX.hide, 0.09, -0.22, 0), O(0.08, 0.08, 0.078, REX.hide, -0.155, -0.45, 0), O(0.17, 0.065, 0.11, REX.dark, 0.06, -0.745, 0), [-0.08, 0, 0.08].map(z => [O(0.09, 0.045, 0.042, REX.dark, 0.2, -0.76, z), CO(0.03, 0.09, REX.claw, 0.3, -0.768, z, 0, 0, -Math.PI / 2)])];
+const trikeLeg = back => () => [O(back ? 0.21 : 0.17, 0.25, 0.14, TRIKE.hide, 0, 0, 0), bend(0.135, 0.12, (p, t) => p.set((back ? -0.05 : 0.03) * Math.sin(t * Math.PI), -0.08 - t * 0.38, 0), new V3(0, 0, 1), TRIKE.hide, TRIKE.dark), O(0.155, 0.075, 0.145, TRIKE.dark, 0.02, -0.485, 0), [-0.08, 0, 0.08].map(z => O(0.045, 0.045, 0.036, TRIKE.claw, 0.15 - Math.abs(z) * 0.3, -0.505, z))];
+const pteroHide = () => mix(c('orange', -0.15), c('red', -0.15), 0.45);
+// The wing's edges, u running from shoulder to tip; its shadow is cut from the same pattern.
+const wingFront = u => 0.22 + Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.2 - u * u * 0.62;
+const wingBack = u => lerp(-0.56, wingFront(1) - 0.05, u ** 1.5) + Math.abs(Math.sin(u * Math.PI * 4)) * 0.11 * (1 - u * 0.5);
+// One wing: a skin with a scalloped edge, stretched behind a long arm and finger.
+function pteroWing(s) {
+  const hide = pteroHide(), dark = mix(hide, ink, 0.45), skin = c('yellow', -0.05), lead = wingFront;
+  return [sculpt(new THREE.BoxGeometry(1, 1, 1, 6, 1, 28), v => {
+    const u = v.z * s + 0.5, front = lead(u), back = wingBack(u);
+    v.set(lerp(back, front, v.x + 0.5), v.y * 0.03 + Math.sin(u * Math.PI) * 0.07, s * u * 1.65);
+  }, v => { const u = v.z * s + 0.5, rib = Math.abs(Math.cos(u * Math.PI * 4)) ** 10; return mix(mix(mix(skin, hide, 0.25 + u * 0.6), hide, clamp(v.x + 0.3, 0, 1)), dark, rib * 0.4 + clamp(u - 0.85, 0, 1) * 3); }),
+  bend(0.085, 0.022, (p, t) => p.set(lead(t), 0.01 + Math.sin(t * Math.PI) * 0.07, s * t * 1.66), new V3(0, 1, 0), hide, dark), O(0.075, 0.06, 0.075, hide, lead(0.46), 0.09, s * 0.76),
+  [-0.06, 0, 0.06].map(z => CO(0.024, 0.13, bone, lead(0.46) + 0.1, 0.075, s * 0.76 + z, 0, 0, -Math.PI / 2 - 0.25))];
+}
+
+// ---- Seagulls: wings crooked at the wrist, so an inner arm and a hand that flaps along behind it --
+// u runs from shoulder to tip; the shadow on the sand is cut from the same edges.
+const GULLSPAN = 0.98, WRIST = 0.42;
+const gullFront = u => u < WRIST ? 0.1 + Math.sin(u / WRIST * Math.PI / 2) * 0.17 : 0.27 - 0.74 * ((u - WRIST) / (1 - WRIST)) ** 1.45;
+const gullBack = u => gullFront(u) - (u < WRIST ? 0.37 - u * 0.12 : 0.32 * (1 - ((u - WRIST) / (1 - WRIST)) ** 1.6) + 0.02) - Math.abs(Math.sin(u * Math.PI * 7)) * 0.03 * (1 - u);
+const gullWing = (k, from, to) => () => {                        // k: which side
+  const ox = from ? gullFront(WRIST) - 0.14 : 0, oz = from * GULLSPAN, dark = mix(steel, ink, 0.18);
+  return [sculpt(new THREE.BoxGeometry(1, 1, 1, 6, 1, 16), v => { const u = lerp(from, to, v.z * k + 0.5); v.set(lerp(gullBack(u), gullFront(u), v.x + 0.5) - ox, v.y * 0.035 * (1.2 - u) + (from ? 0 : Math.sin(u / WRIST * Math.PI) * 0.03) + (0.25 - v.x * v.x) * 0.06, k * (u * GULLSPAN - oz)); },
+    v => { const u = lerp(from, to, v.z * k + 0.5); return u > 0.77 ? ink : mix(v.x > 0.36 || v.x < -0.34 ? white : steel, dark, clamp((u - 0.5) * 2, 0, 0.6)); }),
+    from ? [[0.84, 0.03], [0.91, 0.02]].map(([u, q]) => O(q, 0.022, q, white, (gullFront(u) + gullBack(u)) / 2 - ox, 0.012, k * (u * GULLSPAN - oz))) : O(0.06, 0.05, 0.07, white, gullFront(WRIST) - 0.1, 0.01, k * WRIST * GULLSPAN)];
+};
+
+// ---- Beach traffic: dune buggies and the boards they carry ---------------------------------------
+const resize = (list, k, x, y, z, turn = 0) => list.flat(6).map(part => { part.geometry.rotateY(turn).scale(k, k, k).translate(x, y, z); return part; });
+const BUGGIES = [                                                // paint, trim, driver
+  () => [c('magenta', -0.08), c('yellow', 0.05), orange], () => [c('cyan', -0.12), white, red], () => [c('yellow', -0.02), c('red', -0.05), c('magenta', 0.15)]];
+function buggy(style) {
+  const [paintwork, trim, driver] = BUGGIES[style](), dark = mix(paintwork, BLACK, 0.45), chrome = mix(steel, WHITE, 0.45), across = new V3(0, 0, 1), along = new V3(1, 0, 0);
+  const tube = (a, b, q = 0.026, color = chrome) => bend(q, q, (p, t) => p.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)), Math.abs(a[2] - b[2]) > 0.3 ? along : across, color, color);
+  const hoop = (foot, top, h) => bend(0.03, 0.03, (p, t) => { const a = t * Math.PI, up = Math.sin(a) ** 0.45; p.set(lerp(foot, top, up), 0.56 + up * h, Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.55 * 0.3); }, along, chrome, chrome);
+  return [
+    // a scooped fibreglass tub, painted by hand
+    spine([[-0.8, 0.5, 0.08, 0.2], [-0.6, 0.5, 0.17, 0.29], [-0.25, 0.47, 0.17, 0.33], [0.15, 0.48, 0.18, 0.33], [0.45, 0.51, 0.17, 0.29], [0.7, 0.47, 0.11, 0.22], [0.86, 0.43, 0.03, 0.12]], (t, up, side) => {
+      const low = mix(paintwork, dark, THREE.MathUtils.smoothstep(-up, 0.2, 0.8));
+      if (style === 0) return mix(low, trim, clamp((t - 0.66 + Math.abs(Math.sin(side * 7.5)) * 0.2) * 14, 0, 1));                               // flames off the nose
+      if (style === 1) return mix(low, trim, Math.abs(up - 0.12 - Math.sin(t * 13) * 0.14) < 0.17 ? 1 : 0);                                     // a rolling wave
+      return mix(low, trim, up > 0.2 && Math.abs(Math.abs(side) - 0.3) < 0.13 ? 1 : 0);                                                         // go-faster stripes
+    }, 40),
+    O(0.36, 0.06, 0.25, ink, -0.12, 0.635, 0), [1, -1].map(k => [B(0.16, 0.1, 0.19, trim, -0.12, 0.64, k * 0.12), B(0.08, 0.32, 0.19, trim, -0.26, 0.78, k * 0.12, 0, 0, 0.18)]),
+    TO(0.075, 0.014, ink, 0.16, 0.78, 0.12, 0, Math.PI / 2, 0.4), tube([0.16, 0.77, 0.12], [0.27, 0.66, 0.12], 0.014, grey),
+    // somebody has to drive
+    resize([crabBody(driver, true)(), [1, -1].map(k => resize([crabClaw(driver, k)(), resize([crabPincer(driver, k)()], 1, k * PINCER[0], PINCER[1], PINCER[2])], 0.8, k * CLAW[0], CLAW[1] - 0.05, CLAW[2]))], 0.4, -0.09, 0.62, 0.1, Math.PI / 2),
+    // mudguards, swept over each wheel
+    [1, -1].flatMap(k => [[0.55, 0.27, 0.32], [-0.53, 0.32, 0.38]].map(([x, y, q]) => place(new THREE.TorusGeometry(q, 0.045, 8, 16, Math.PI * 0.8).scale(1, 1, 2.3), paintwork, x, y, k * 0.41, 0, 0, Math.PI * 0.1))),
+    // roll cage
+    hoop(-0.38, -0.36, 0.62), hoop(0.36, 0.1, 0.56), [1, -1].map(k => [tube([-0.36, 1.15, k * 0.21], [0.1, 1.1, k * 0.21]), tube([-0.37, 1.04, k * 0.26], [-0.74, 0.58, k * 0.2]), tube([0.36, 0.6, k * 0.29], [-0.36, 0.72, k * 0.31], 0.02)]),
+    // bumpers, headlamps, and a proper engine out in the breeze
+    tube([0.9, 0.42, 0.26], [0.9, 0.42, -0.26], 0.034), [1, -1].map(k => [tube([0.72, 0.42, k * 0.16], [0.9, 0.42, k * 0.2], 0.022), O(0.07, 0.095, 0.095, chrome, 0.68, 0.61, k * 0.17), O(0.03, 0.078, 0.078, c('yellow', 0.6), 0.735, 0.61, k * 0.17), O(0.02, 0.04, 0.04, red, -0.83, 0.52, k * 0.14)]),
+    B(0.26, 0.2, 0.3, grey, -0.66, 0.66, 0), [0, 1, 2].map(i => B(0.28, 0.02, 0.33, ink, -0.66, 0.61 + i * 0.055, 0)), CY(0.1, 0.1, 0.08, gold, -0.64, 0.81, 0), CY(0.075, 0.075, 0.1, chrome, -0.64, 0.83, 0),
+    [1, -1].map(k => bend(0.03, 0.045, (p, t) => p.set(-0.7 - t * 0.2, 0.62 + t * t * 0.34, k * (0.17 + t * 0.05)), across, chrome, chrome)),
+    // a pennant on a whippy pole
+    bend(0.012, 0.006, (p, t) => p.set(-0.76 - t * t * 0.2, 0.6 + t * 1.12, -0.24), across, white, white), sculpt(new THREE.BoxGeometry(1, 1, 1, 8, 1, 1), v => { const t = 0.5 - v.x; v.set(-0.95 - t * 0.34, 1.62 + v.y * 0.2 * (1 - t), -0.24 + v.z * 0.012 + Math.sin(t * 7) * 0.035); }, trim),
+    // and something different on each roof
+    style === 0 ? [B(0.07, 0.05, 0.46, ink, 0.1, 1.17, 0), [-0.17, -0.057, 0.057, 0.17].map(z => [O(0.045, 0.05, 0.05, chrome, 0.12, 1.21, z), O(0.018, 0.038, 0.038, c('yellow', 0.6), 0.16, 1.21, z)])]
+      : style === 1 ? [resize([board(2.6, 0)], 0.5, -0.12, 1.235, 0), [-0.36, 0.08].map(x => B(0.04, 0.05, 0.5, ink, x, 1.17, 0))]
+        : [B(0.52, 0.04, 0.5, trim, -0.13, 1.16, 0), B(0.3, 0.17, 0.26, c('cyan', 0), -0.2, 1.26, 0.06), B(0.32, 0.05, 0.28, white, -0.2, 1.36, 0.06), CY(0.05, 0.05, 0.5, c('red', 0.2), 0.05, 1.22, 0, Math.PI / 2)],
+  ];
+}
+const buggyWheel = (r, wide, rim = white) => () => [place(new THREE.TorusGeometry(r * 0.76, r * 0.27, 10, 26).scale(1, 1, wide / (r * 0.54)), ink), Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2; return [1, -1].map(k => B(0.055, 0.04, wide * 0.42, mix(ink, grey, 0.22), Math.cos(a + k * 0.11) * r, Math.sin(a + k * 0.11) * r, k * wide * 0.22, 0, 0, a + k * 0.11 + Math.PI / 2)); }),
+  place(new THREE.CylinderGeometry(r * 0.56, r * 0.56, wide * 0.7, 20), rim === white ? mix(grey, ink, 0.4) : mix(rim, BLACK, 0.4), 0, 0, 0, Math.PI / 2), [1, -1].map(k => [place(new THREE.TorusGeometry(r * 0.54, 0.018, 6, 24), rim, 0, 0, k * wide * 0.4), [0, 1, 2, 3, 4].map(i => B(0.05, r * 0.52, 0.03, rim, -Math.sin(i * 1.257) * r * 0.28, Math.cos(i * 1.257) * r * 0.28, k * wide * 0.38, 0, 0, i * 1.257)), O(0.055, 0.055, 0.04, gold, 0, 0, k * wide * 0.42)])];
+// The park's tour jeep: sand paint slashed with red, red wheels, no roof, and a crew who should have stayed at home
+function jeep() {
+  const sand = mix(mix(c('yellow', 0.15), white, 0.42), grey, 0.26), shade = mix(sand, BLACK, 0.22), stripe = c('red', -0.12), black = mix(ink, grey, 0.12), lamp = c('yellow', 0.6), across = new V3(0, 0, 1), along = new V3(1, 0, 0), both = f => [1, -1].map(f);
+  const slash = (x, y, h, w, lean, k) => sculpt(new THREE.BoxGeometry(1, 1, 1, 1, 6, 1), v => { const t = v.y; v.set(x + v.x * w * (0.35 + (t + 0.5) * 0.65) + t * lean, y + t * h, k * 0.337 + v.z * 0.012); }, stripe);
+  const pipe = (points, q = 0.03) => points.slice(1).map((b, i) => { const a = points[i]; return bend(q, q, (p, t) => p.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)), Math.abs(a[2] - b[2]) > 0.2 ? along : across, black, black); });
+  const chick = (x, y, z, hat) => [O(0.125, 0.13, 0.12, c('yellow', 0.12), x, y, z), O(0.1, 0.1, 0.1, c('yellow', 0.2), x + 0.02, y + 0.18, z), CO(0.03, 0.08, orange, x + 0.14, y + 0.17, z, 0, 0, -Math.PI / 2), both(k => [O(0.022, 0.028, 0.02, white, x + 0.095, y + 0.21, z + k * 0.05), O(0.012, 0.017, 0.013, ink, x + 0.113, y + 0.21, z + k * 0.052), O(0.08, 0.03, 0.035, c('yellow', 0), x + 0.07, y + 0.03, z + k * 0.12, 0, 0, 0.4)]),
+    hat ? [CY(0.15, 0.16, 0.018, mix(brown, sand, 0.5), x, y + 0.255, z), O(0.09, 0.075, 0.09, mix(brown, sand, 0.6), x, y + 0.27, z), CY(0.093, 0.095, 0.025, brown, x, y + 0.275, z)] : [0, 1].map(i => O(0.012, 0.045, 0.012, c('yellow', 0.3), x - 0.01 - i * 0.025, y + 0.295, z, 0, 0, 0.3 + i * 0.5))];
+  return [
+    // tub, bonnet and running gear
+    B(1.62, 0.12, 0.46, black, 0, 0.36, 0), B(1.02, 0.36, 0.66, sand, -0.33, 0.55, 0), F(0.84, 0.02, 0.54, black, -0.33, 0.732, 0),
+    sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.x + 0.5; v.set(0.16 + t * 0.64, v.y > 0 ? 0.755 - t * 0.035 : 0.38, v.z * (0.62 - t * 0.12)); }, sand), F(0.1, 0.05, 0.56, black, 0.19, 0.755, 0),
+    both(k => [F(0.012, 0.3, 0.004, shade, 0.12, 0.57, k * 0.331), F(0.012, 0.3, 0.004, shade, -0.26, 0.57, k * 0.331), B(0.07, 0.025, 0.02, black, -0.19, 0.66, k * 0.34), B(0.6, 0.05, 0.09, black, 0, 0.33, k * 0.37)]),
+    // flat, square-shouldered mudguards
+    both(k => [[0.56, 0.2, 0.42], [-0.56, 0.2, 0.42]].map(([x, half, z]) => [B(half * 2, 0.045, 0.2, shade, x, 0.63, k * z), B(0.17, 0.045, 0.2, shade, x - half - 0.045, 0.565, k * z, 0, 0, 1), B(0.13, 0.045, 0.2, shade, x + half + 0.03, 0.59, k * z, 0, 0, -0.9)])),
+    // red slashes along the flanks and over the bonnet
+    both(k => [slash(-0.72, 0.6, 0.24, 0.12, 0.16, k), slash(-0.53, 0.59, 0.26, 0.07, 0.17, k), slash(-0.33, 0.56, 0.32, 0.13, 0.21, k), slash(0.05, 0.56, 0.32, 0.06, 0.2, k)]),
+    [[0.31, 0.12, 0.26, 1], [0.47, 0.07, 0.22, 1], [0.33, 0.07, 0.22, -1], [0.5, 0.12, 0.24, -1]].map(([x, w, d, k]) => sculpt(new THREE.BoxGeometry(1, 1, 1, 1, 1, 6), v => { const t = v.z + 0.5, px = x + v.x * w * (0.25 + t * 0.75) + t * 0.13; v.set(px, 0.764 - (px - 0.16) * 0.055 + v.y * 0.012, k > 0 ? 0.03 + t * d * 0.92 : -0.03 - (1 - t) * 0 - t * d * 0.92); }, stripe)),
+    // the badge: one big footprint
+    both(k => [O(0.1, 0.1, 0.012, c('yellow', 0.05), -0.07, 0.57, k * 0.342), O(0.085, 0.085, 0.016, ink, -0.07, 0.57, k * 0.342), [-0.6, 0, 0.6].map(a => O(0.012, 0.036, 0.008, stripe, -0.07 - Math.sin(a) * 0.034, 0.553 + Math.cos(a) * 0.034, k * 0.357, 0, 0, a)), O(0.014, 0.024, 0.008, stripe, -0.07, 0.532, k * 0.357)]),
+    // seven slots, two round lamps, a winch on the bumper
+    B(0.05, 0.35, 0.54, sand, 0.81, 0.56, 0), [-3, -2, -1, 0, 1, 2, 3].map(i => F(0.012, 0.22, 0.022, ink, 0.837, 0.57, i * 0.041)), both(k => [O(0.035, 0.068, 0.068, steel, 0.83, 0.61, k * 0.2), O(0.03, 0.055, 0.055, lamp, 0.845, 0.61, k * 0.2), O(0.03, 0.03, 0.045, orange, 0.79, 0.585, k * 0.42)]),
+    B(0.09, 0.09, 0.8, black, 0.9, 0.37, 0), CY(0.05, 0.05, 0.24, steel, 0.9, 0.46, 0, Math.PI / 2), both(k => B(0.1, 0.1, 0.05, black, 0.9, 0.46, k * 0.14)), TO(0.028, 0.01, stripe, 0.955, 0.42, 0, 0, Math.PI / 2),
+    // windscreen, roll bar and a row of spotlights
+    both(k => B(0.04, 0.44, 0.045, sand, 0.15, 0.96, k * 0.295, 0, 0, 0.16)), B(0.045, 0.045, 0.63, sand, 0.115, 1.17, 0, 0, 0, 0.16), B(0.045, 0.05, 0.63, sand, 0.185, 0.775, 0, 0, 0, 0.16), both(k => [bend(0.01, 0.01, (p, t) => p.set(0.205 - t * 0.04, 0.8 + t * 0.21, k * 0.05 + 0.02 + t * 0.12), along, black, black), B(0.03, 0.09, 0.07, black, 0.2, 0.86, k * 0.38)]),
+    both(k => [pipe([[-0.36, 0.72, k * 0.29], [-0.36, 1.25, k * 0.27]]), pipe([[-0.36, 1.22, k * 0.27], [-0.78, 0.74, k * 0.28]], 0.026), pipe([[-0.36, 1.23, k * 0.27], [0.115, 1.18, k * 0.28]], 0.022)]), pipe([[-0.36, 1.25, 0.285], [-0.36, 1.25, -0.285]]),
+    B(0.05, 0.03, 0.56, black, 0.11, 1.21, 0), [-0.21, -0.07, 0.07, 0.21].map(z => [O(0.045, 0.055, 0.055, black, 0.115, 1.265, z), O(0.018, 0.043, 0.043, lamp, 0.153, 1.265, z)]),
+    // seats, wheel, crew, and an egg nobody should have taken
+    both(k => [B(0.2, 0.08, 0.2, black, -0.17, 0.76, k * 0.15), B(0.07, 0.3, 0.2, black, -0.29, 0.88, k * 0.15, 0, 0, 0.14)]), TO(0.07, 0.013, ink, 0.05, 0.89, 0.15, 0, Math.PI / 2, 0.4), chick(-0.15, 0.89, 0.15, true), chick(-0.15, 0.87, -0.15, false),
+    O(0.12, 0.15, 0.12, mix(c('green', 0.3), white, 0.4), -0.6, 0.85, 0.04, 0, 0, 0.25), [[-0.52, 0.9, 0.12], [-0.63, 0.96, 0.08], [-0.55, 0.82, 0.13]].map(([x, y, z]) => O(0.022, 0.026, 0.02, c('green', -0.3), x, y, z)), B(0.2, 0.13, 0.17, c('green', -0.45), -0.72, 0.79, -0.2),
+    // spare on the tailgate, lamps, whip aerial
+    buggyWheel(0.23, 0.14, stripe)().flat(6).map(part => { part.geometry.rotateY(Math.PI / 2).translate(-0.93, 0.68, 0); return part; }), both(k => B(0.03, 0.09, 0.06, red, -0.85, 0.6, k * 0.28)), B(0.06, 0.07, 0.7, black, -0.88, 0.37, 0),
+    bend(0.009, 0.004, (p, t) => p.set(-0.79 - t * t * 0.12, 0.72 + t * 0.85, -0.3), across, black, black),
+  ];
+}
+// ---- The farm: rounder, leafier, and planted in proper fields -------------------------------------
+const CR = (top, bottom, h, color, ...at) => place(new THREE.CylinderGeometry(top, bottom, h, 24), color, ...at);
+const puffy = q => Math.sign(q) * Math.abs(q) ** 0.42;
+// A plump, soft-cornered block, for tin bodywork.
+const pill = (w, h, d, color, ...at) => sculpt(new THREE.SphereGeometry(1, 20, 14), v => v.set(puffy(v.x) * w / 2, puffy(v.y) * h / 2, puffy(v.z) * d / 2), color, ...at);
+const rod = (a, b, q, color) => bend(q, q, (p, t) => p.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)), Math.abs(a[2] - b[2]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]) ? new V3(1, 0, 0) : new V3(0, 0, 1), color, color);
+// A billow of leaves (or wool, or blossom), dark beneath and sunlit on top.
+const billow = (r, squash, low, high, x, y, z, detail = 1) => sculpt(new THREE.IcosahedronGeometry(1, detail), v => { const n = 1 + 0.09 * Math.sin(v.x * 7 + x * 9) * Math.sin(v.y * 6 + y * 5) + 0.07 * Math.sin(v.z * 8 + z * 11 + v.x * 3); v.multiplyScalar(r * n); v.y *= squash; }, v => mix(low, high, clamp(v.y * 0.55 + 0.45 + Math.sin(v.x * 9 + v.z * 7) * 0.12, 0, 1)), x, y, z);
+const farmTree = (low, high, q = 1) => [bend(0.13, 0.075, (p, t) => p.set(Math.sin(t * 3) * 0.04, t * 0.62, 0), new V3(0, 0, 1), mix(brown, BLACK, 0.25), brown), [0, 1, 2].map(i => O(0.12, 0.04, 0.05, mix(brown, BLACK, 0.25), Math.cos(i * 2.1) * 0.1, 0.03, Math.sin(i * 2.1) * 0.1, 0, -i * 2.1)),
+  billow(0.43 * q, 0.86, low, high, 0, 0.92, 0, 2), billow(0.27 * q, 0.85, low, high, 0.27, 0.78, 0.12), billow(0.27 * q, 0.85, low, high, -0.27, 0.8, 0.1), billow(0.24 * q, 0.85, low, high, 0.02, 0.76, -0.28), billow(0.27 * q, 0.9, low, high, 0.05, 1.24, 0.02)];
+const straw = t => mix(c('yellow', -0.22), c('yellow', 0.38), t);
+const PETAL = new THREE.Color('#ffc928'), LEAFY = c('green', -0.28), SPRING = c('green', 0.12);
+// One turned head of petals, facing the sun.
+const daisy = (r, petals, color, heart, ...at) => { const spun = (k, z, q) => again(sculpt(new THREE.CircleGeometry(1, petals * 2), v => { const d = Math.hypot(v.x, v.y); if (d > 0.5) { const tip = Math.round(Math.atan2(v.y, v.x) / Math.PI * petals) % 2 ? 1 : 0.62; v.multiplyScalar(r * q * tip); } v.z = z + d * r * 0.06; }, v => mix(mix(color, orange, 0.45), color, Math.hypot(v.x, v.y)), 0, 0, 0, 0, 0, k)); return [spun(0, 0, 1), spun(Math.PI / petals, 0.012, 0.88), O(r * 0.42, r * 0.42, r * 0.16, heart, 0, 0, 0.02)].map(part => again(part, ...at)); };
+const sunflower = (x, z, h, turn) => [CY(0.02, 0.028, h, LEAFY, x, h / 2, z), [0.35, 0.6].map((t, i) => again(place(new THREE.OctahedronGeometry(1).scale(0.15, 0.02, 0.07), SPRING), x + (i ? 0.12 : -0.12), h * t, z, 0, i * 0.5, i ? 0.4 : -0.4)), daisy(0.2, 10, PETAL, mix(brown, BLACK, 0.45), x, h + 0.02, z + 0.05, -0.62, turn, 0)];
+const tulips = color => () => Array.from({ length: 9 }, (_, i) => { const x = (i % 3 - 1) * 0.32 + Math.sin(i * 5) * 0.05, z = (Math.floor(i / 3) - 1) * 0.3 + Math.cos(i * 7) * 0.05, h = 0.26 + (i * 5 % 4) * 0.025; return [place(new THREE.CylinderGeometry(0.016, 0.022, h, 4, 1, true), SPRING, x, h / 2, z), [1, -1].map(k => place(new THREE.ConeGeometry(0.05, 0.27, 3), LEAFY, x + k * 0.06, 0.12, z, 0, i, -k * 0.35)), sculpt(new THREE.SphereGeometry(1, 8, 5), v => { const t = (v.y + 1) / 2; v.set(v.x * 0.095 * (1.15 - t * 0.35), v.y * 0.115, v.z * 0.095 * (1.15 - t * 0.35)); }, v => mix(mix(color, BLACK, 0.12), mix(color, WHITE, 0.35), (v.y + 1) / 2), x, h + 0.05, z)]; });
+const curly = (x, y, z, q) => bend(0.05 * q, 0.02 * q, (p, t) => p.set(x + t * t * 0.13 * q, y + t * 0.17 * q, z), new V3(0, 0, 1), LEAFY, SPRING);
+const gourd = (r, x, z, turn = 0) => [sculpt(new THREE.SphereGeometry(1, 30, 12), v => { const a = Math.atan2(v.z, v.x) + turn, w = Math.hypot(v.x, v.z), k = 1 - 0.13 * Math.abs(Math.sin(a * 5)) ** 4 * 1.2; v.set(v.x * r * 1.12 * k, (v.y * 0.86 - Math.exp(-w * w * 14) * 0.16 * Math.sign(v.y)) * r, v.z * r * 1.12 * k); }, v => mix(mix(orange, c('red', -0.2), 0.45), mix(orange, c('yellow', 0.2), 0.45), clamp(1 - Math.abs(Math.sin((Math.atan2(v.z, v.x) + turn) * 5)) ** 6 * 0.9 + v.y * 0.25, 0, 1)), x, r * 0.8, z), curly(x, r * 1.42, z, r * 2.6)];
+const haybale = (w, h, d, ...at) => [sculpt(new THREE.BoxGeometry(1, 1, 1, 14, 6, 8), v => { const soft = q => Math.sign(q) * (Math.abs(q * 2) - Math.abs(q * 2) ** 9 * 0.06) / 2, x = v.x; v.set(soft(v.x) * w, soft(v.y) * h * (1 - 0.05 * (Math.abs(Math.abs(x) - 0.25) < 0.05 ? 1 : 0)), soft(v.z) * d); v.addScalar(Math.sin(x * 61 + v.y * 83 + v.z * 71) * 0.008); }, v => straw(0.45 + Math.sin(v.x * 47 + v.y * 31) * 0.3 + Math.sin(v.y * 57 + v.z * 41) * 0.25), ...at), [-0.25, 0.25].map(x => again(F(0.025, h * 1.01, d * 1.01, c('red', -0.3), x * w, 0, 0), ...at)), Array.from({ length: 9 }, (_, i) => again(place(new THREE.ConeGeometry(0.01, 0.16, 3), straw(0.8), Math.sin(i * 4.1) * w * 0.48, Math.cos(i * 2.7) * h * 0.4, d * 0.5, 1.2, 0, i), ...at))];
+// Pig, for driving tractors.
+const pig = (x, y, z) => { const pink = c('red', 0.55), deep = c('red', 0.25), denim = c('blue', -0.25), hat = c('yellow', 0.3); return [O(0.2, 0.23, 0.2, pink, x, y, z), O(0.207, 0.16, 0.207, denim, x, y - 0.08, z), [1, -1].map(k => [O(0.03, 0.12, 0.02, denim, x + 0.16, y + 0.08, z + k * 0.08, 0, 0, 0.3), rod([x + 0.05, y + 0.08, z + k * 0.18], [x + 0.32, y + 0.03, z + k * 0.1], 0.045, pink)]),
+  O(0.18, 0.165, 0.175, pink, x + 0.04, y + 0.33, z), CR(0.07, 0.078, 0.08, deep, x + 0.22, y + 0.3, z, 0, 0, -Math.PI / 2), [1, -1].map(k => [O(0.012, 0.018, 0.014, mix(deep, BLACK, 0.5), x + 0.262, y + 0.3, z + k * 0.028), O(0.024, 0.034, 0.024, ink, x + 0.185, y + 0.38, z + k * 0.075), O(0.03, 0.07, 0.055, deep, x + 0.03, y + 0.44, z + k * 0.15, k * 0.7)]), CR(0.27, 0.29, 0.025, hat, x, y + 0.49, z), O(0.15, 0.13, 0.15, hat, x, y + 0.51, z), CR(0.153, 0.155, 0.04, red, x, y + 0.52, z)]; };
+const arch = (x, y, z, q, wide, color) => place(new THREE.TorusGeometry(q, 0.045, 8, 16, Math.PI * 0.85).scale(1, 1, wide / 0.09), color, x, y, z, 0, 0, Math.PI * 0.075);
+function tractor() {
+  const dark = c('red', -0.4), chrome = mix(steel, WHITE, 0.4), lamp = c('yellow', 0.6);
+  return [
+    pill(0.95, 0.42, 0.46, red, 0.4, 0.84, 0), pill(0.9, 0.12, 0.3, dark, 0.38, 1.03, 0), B(1.35, 0.2, 0.32, ink, 0.12, 0.55, 0), [1, -1].map(k => [B(0.62, 0.07, 0.02, white, 0.38, 0.9, k * 0.232), [0, 1, 2, 3].map(i => F(0.09, 0.022, 0.02, ink, 0.28 + (i % 2) * 0.13, 0.74 + Math.floor(i / 2) * 0.05, k * 0.232))]),
+    // the face of it
+    pill(0.08, 0.36, 0.38, chrome, 0.86, 0.82, 0), [-2, -1, 0, 1, 2].map(i => F(0.02, 0.27, 0.022, ink, 0.905, 0.82, i * 0.06)), [1, -1].map(k => [O(0.07, 0.085, 0.085, red, 0.78, 0.98, k * 0.27), O(0.03, 0.07, 0.07, lamp, 0.84, 0.98, k * 0.27)]), B(0.1, 0.12, 0.76, ink, 0.58, 0.3, 0),
+    // chimney, seat, wheel, and the management
+    CR(0.035, 0.035, 0.52, chrome, 0.52, 1.28, 0.1), CR(0.055, 0.055, 0.22, ink, 0.52, 1.26, 0.1), O(0.06, 0.015, 0.05, ink, 0.49, 1.56, 0.1, 0, 0, 0.5),
+    B(0.4, 0.09, 0.42, ink, -0.45, 0.82, 0), B(0.08, 0.32, 0.42, ink, -0.66, 0.98, 0, 0, 0, 0.12), B(0.5, 0.16, 0.4, dark, -0.42, 0.68, 0), rod([-0.02, 0.92, 0], [-0.14, 1.12, 0], 0.02, ink), TO(0.12, 0.018, ink, -0.14, 1.12, 0, 0, Math.PI / 2, 0.5), pig(-0.44, 1.06, 0),
+    // mudguards over the big wheels
+    [1, -1].map(k => arch(-0.42, 0.46, k * 0.38, 0.52, 0.24, red)), B(0.16, 0.07, 0.2, ink, -0.86, 0.45, 0),
+  ];
+}
+const TRUCKS = [() => [blu, white], () => [mix(c('cyan', 0.05), c('green', 0.1), 0.45), white], () => [mix(red, orange, 0.45), c('yellow', 0.55)]];
+function pickup(style) {
+  const [coat, trim] = TRUCKS[style](), dark = mix(coat, BLACK, 0.3), chrome = mix(steel, WHITE, 0.45), lamp = c('yellow', 0.6), plank = mix(brown, c('yellow', 0.1), 0.35), root = mix(white, c('yellow', 0.6), 0.25);
+  return [
+    B(1.7, 0.12, 0.56, ink, 0, 0.32, 0), pill(1.02, 0.3, 0.62, coat, 0.38, 0.48, 0), pill(0.64, 0.34, 0.56, coat, 0.6, 0.64, 0), pill(0.5, 0.06, 0.12, trim, 0.62, 0.81, 0),
+    pill(0.62, 0.66, 0.7, coat, 0.1, 0.84, 0), pill(0.58, 0.14, 0.66, trim, 0.09, 1.13, 0), pill(0.36, 0.24, 0.72, glass, 0.1, 0.95, 0), pill(0.64, 0.24, 0.54, glass, 0.1, 0.95, 0), [1, -1].map(k => [B(0.07, 0.025, 0.02, chrome, -0.06, 0.74, k * 0.355), B(0.05, 0.08, 0.06, chrome, 0.36, 0.86, k * 0.4), B(0.9, 0.05, 0.12, dark, 0, 0.32, k * 0.37)]),
+    // fat mudguards, and a smile full of chrome
+    [1, -1].flatMap(k => [[0.58, 0.28], [-0.58, 0.28]].map(([x, y]) => arch(x, y, k * 0.36, 0.3, 0.2, coat))), pill(0.07, 0.24, 0.36, chrome, 0.91, 0.62, 0), [-2, -1, 0, 1, 2].map(i => F(0.02, 0.17, 0.02, ink, 0.948, 0.62, i * 0.055)), [1, -1].map(k => [O(0.1, 0.09, 0.09, coat, 0.82, 0.68, k * 0.27), O(0.03, 0.07, 0.07, lamp, 0.905, 0.68, k * 0.27), O(0.025, 0.04, 0.04, red, -0.94, 0.48, k * 0.27)]), pill(0.08, 0.09, 0.78, chrome, 0.93, 0.38, 0), pill(0.07, 0.08, 0.7, chrome, -0.94, 0.36, 0),
+    // slatted bed, loaded to the top
+    B(0.76, 0.1, 0.66, plank, -0.56, 0.5, 0), [1, -1].map(k => [[0.62, 0.76].map(y => B(0.76, 0.08, 0.03, plank, -0.56, y, k * 0.33)), [-0.9, -0.56, -0.23].map(x => B(0.05, 0.36, 0.05, brown, x, 0.65, k * 0.345))]), [0.62, 0.76].map(y => B(0.03, 0.08, 0.64, plank, -0.93, y, 0)),
+    Array.from({ length: 11 }, (_, i) => { const x = -0.8 + (i % 4) * 0.165 + (i > 7 ? 0.08 : 0), z = i > 7 ? 0 : (i % 8 < 4 ? 0.16 : -0.16), y = i > 7 ? 0.87 : 0.72; return [sculpt(new THREE.SphereGeometry(1, 10, 8), v => v.set(v.x * 0.115, v.y * 0.105 - (v.y < -0.8 ? 0.05 : 0), v.z * 0.115), v => mix(root, c('magenta', -0.05), THREE.MathUtils.smoothstep(v.y, 0.3, 1.1)), x, y, z, Math.sin(i * 3) * 0.5, 0, Math.cos(i * 2) * 0.5), [0, 1].map(j => place(new THREE.ConeGeometry(0.03, 0.17, 4), j ? SPRING : LEAFY, x + (j - 0.5) * 0.05, y + 0.15, z, Math.sin(i * 3) * 0.4, 0, (0.5 - j) * 0.8))]; }),
+  ];
+}
+const roundBale = () => [
+  sculpt(new THREE.CylinderGeometry(0.585, 0.585, 0.8, 40, 5), v => { const a = Math.atan2(v.z, v.x), k = 1 + Math.sin(a * 23 + v.y * 9) * 0.012; v.set(v.x * k, v.y, v.z * k); }, v => { const d = Math.hypot(v.x, v.z), a = Math.atan2(v.z, v.x); return straw(0.45 + Math.sin(a * 17 + v.y * 31) * 0.25 + Math.sin(a * 31 - v.y * 17) * 0.2 - (d < 0.3 ? 0.2 : 0)); }, 0, 0, 0, Math.PI / 2),
+  // rolled up like a carpet: the spiral shows at both ends
+  [1, -1].map(k => Array.from({ length: 84 }, (_, i) => { const t = Math.sqrt((i + 1) / 84), a = t * Math.PI * 8, q = t * 0.55; return F(0.05 + t * 0.05, 0.024, 0.02, straw(i % 3 ? -0.1 : 0.1), Math.cos(a) * q, Math.sin(a) * q, k * 0.4, 0, 0, a + Math.PI / 2 + 0.05); })),
+  [-0.24, 0, 0.24].map(z => place(new THREE.TorusGeometry(0.592, 0.011, 4, 40), white, 0, 0, z)), Array.from({ length: 26 }, (_, i) => { const a = i * 2.4; return place(new THREE.ConeGeometry(0.012, 0.2, 3), straw(0.4 + (i % 3) * 0.25), Math.cos(a) * 0.6, Math.sin(a) * 0.6, Math.sin(i * 5) * 0.34, 0, 0, a - 0.9); }),
+];
+function farmLog(len) {
+  const bark = mix(brown, BLACK, 0.12), deep = mix(brown, BLACK, 0.5), moss = c('green', -0.22), wood = c('yellow', 0.35), cap = c('red', -0.05), a = len * 0.3;
+  return [
+    sculpt(new THREE.CylinderGeometry(0.36, 0.36, len, 32, Math.round(len * 7), true), v => { const t = Math.atan2(v.z, v.x), k = 1 + 0.035 * Math.sin(t * 9 + Math.sin(v.y * 3.1) * 1.4) + 0.012 * Math.sin(v.y * 17 + t * 3); v.set(v.x * k, v.y, v.z * k); }, v => {
+      const t = Math.atan2(v.z, v.x), groove = Math.sin(t * 9 + Math.sin(v.y * 3.1) * 1.4), top = -v.x / 0.36, soft = Math.sin(v.y * 2.3 + 1) + Math.sin(v.y * 5.1 + v.z * 9) * 0.5; return mix(mix(bark, deep, clamp(-groove, 0, 1) * 0.75), moss, clamp((top - 0.55) * 2.4 + soft * 0.75 - 0.55, 0, 1) * 0.9); }, 0, -0.33, 0, 0, 0, -Math.PI / 2),
+    [1, -1].map(k => [0.335, 0.27, 0.2, 0.13, 0.06].map((q, i) => CR(q, q, 0.03 + i * 0.006, i % 2 ? c('yellow', -0.12) : wood, k * len / 2, -0.33, 0, 0, 0, Math.PI / 2))),
+    // a snapped branch still trying to grow, and toadstools down the side
+    rod([a, -0.12, 0.26], [a + 0.12, 0.08, 0.42], 0.05, bark), [0, 1, 2].map(i => again(place(new THREE.OctahedronGeometry(1).scale(0.1, 0.02, 0.055), i % 2 ? SPRING : LEAFY), a + 0.12 + Math.cos(i * 2.1) * 0.08, 0.11 + i * 0.015, 0.42 + Math.sin(i * 2.1) * 0.08, 0, -i * 2.1, 0.3)),
+    [[-0.34, 0.29, 0.075], [-0.3, 0.33, 0.05], [-0.39, 0.33, 0.045]].map(([x, z, q]) => [CY(q * 0.35, q * 0.45, q * 1.6, white, x * len, -0.13 + q * 0.6, z), sculpt(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), v => v.multiplyScalar(q), cap, x * len, -0.13 + q * 1.3, z), [0, 1, 2, 3].map(i => O(q * 0.17, q * 0.1, q * 0.17, white, x * len + Math.cos(i * 1.6) * q * 0.55, -0.13 + q * 2.1, z + Math.sin(i * 1.6) * q * 0.55))]),
+  ];
+}
+function farmBarn() {
+  const coat = c('red', -0.16), dark = c('red', -0.42), slate = mix(ink, grey, 0.32), tin = mix(steel, WHITE, 0.15), edge = [[1.5, 0], [1.5, 1.75], [1.12, 2.55], [0, 3.15]];
+  const tall = x => { x = Math.abs(x); return x > 1.12 ? lerp(2.55, 1.75, (x - 1.12) / 0.38) : lerp(3.15, 2.55, x / 1.12); };
+  const front = new THREE.Shape([...edge, ...edge.slice(0, 3).reverse().map(([x, y]) => [-x, y])].map(([x, y]) => new THREE.Vector2(x, y)));
+  const slab = (a, b) => [1, -1].map(k => { const dx = (b[0] - a[0]) * k, dy = b[1] - a[1], l = Math.hypot(dx, dy), turn = Math.atan2(dy * k, dx * k), at = t => [lerp(a[0], b[0], t) * k, lerp(a[1], b[1], t)]; return [B(l + 0.08, 0.1, 2.62, slate, ...at(0.5), 0, 0, 0, turn), [0.12, 0.37, 0.62, 0.87].map(t => { const [x, y] = at(t); return F(0.03, 0.135, 2.62, mix(slate, BLACK, 0.3), x, y, 0, 0, 0, turn); }), B(l + 0.1, 0.13, 0.07, white, ...at(0.5), 1.32, 0, 0, turn)]; });
+  const crossed = (w, h, x, y, z) => [F(w, h, 0.05, coat, x, y, z), [1, -1].map(k => [F(w, 0.06, 0.08, white, x, y + k * (h / 2 - 0.03), z), F(0.06, h, 0.08, white, x + k * (w / 2 - 0.03), y, z), F(0.05, Math.hypot(w, h) - 0.1, 0.075, white, x, y, z, 0, 0, k * Math.atan2(w, h))])];
+  return [
+    place(new THREE.ExtrudeGeometry(front, { depth: 2.2, bevelEnabled: false }), coat, 0, 0, -1.1), Array.from({ length: 15 }, (_, i) => { const x = (i - 7) * 0.205; return F(0.028, tall(x) - 0.03, 0.03, dark, x, tall(x) / 2, 1.105); }), Array.from({ length: 9 }, (_, i) => [1, -1].map(k => F(0.03, 1.75, 0.028, dark, k * 1.505, 0.875, (i - 4) * 0.25))), B(3.12, 0.2, 2.32, grey, 0, 0.08, 0), [1, -1].map(k => F(0.09, 1.78, 0.09, white, k * 1.47, 0.89, 1.1)),
+    slab([1.66, 1.5], [1.12, 2.62]), slab([1.16, 2.58], [0, 3.22]),
+    // doors flung open on a heap of hay
+    F(1.16, 1.4, 0.04, mix(ink, brown, 0.3), 0, 0.72, 1.12), [1, -1].map(k => F(0.07, 1.46, 0.09, white, k * 0.6, 0.74, 1.14)), F(1.27, 0.08, 0.1, white, 0, 1.46, 1.14), [1, -1].map(k => crossed(0.56, 1.34, k * 0.92, 0.72, 1.17)), billow(0.42, 0.75, straw(0.1), straw(0.9), -0.18, 0.2, 1.05, 2), billow(0.27, 0.8, straw(0.1), straw(0.9), 0.3, 0.16, 1.1), 
+    // hayloft, hoist and weathercock
+    F(0.6, 0.56, 0.04, mix(ink, brown, 0.3), 0, 2.2, 1.12), [1, -1].map(k => [F(0.06, 0.62, 0.08, white, k * 0.31, 2.2, 1.14), F(0.68, 0.06, 0.08, white, 0, 2.2 + k * 0.29, 1.14)]), haybale(0.36, 0.24, 0.3, 0.04, 2.05, 1.12), B(0.08, 0.08, 0.6, brown, 0, 2.72, 1.4), CY(0.012, 0.012, 0.3, c('yellow', 0.3), 0, 2.55, 1.62), O(0.05, 0.05, 0.03, ink, 0, 2.66, 1.62),
+    B(0.46, 0.42, 0.46, white, 0, 3.38, 0), F(0.28, 0.2, 0.48, ink, 0, 3.4, 0), place(new THREE.ConeGeometry(0.44, 0.34, 4), slate, 0, 3.75, 0, 0, Math.PI / 4), CY(0.015, 0.015, 0.45, gold, 0, 4.05, 0), F(0.4, 0.02, 0.02, gold, 0, 4.12, 0), O(0.12, 0.08, 0.02, gold, 0, 4.3, 0), O(0.045, 0.06, 0.02, gold, 0.1, 4.4, 0), [0, 1, 2].map(i => O(0.03, 0.1, 0.015, gold, -0.12 - i * 0.025, 4.36 - i * 0.03, 0, 0, 0, 0.4 + i * 0.35)), CO(0.02, 0.05, gold, 0.16, 4.4, 0, 0, 0, -Math.PI / 2),
+    // silo, with creeper
+    CR(0.64, 0.64, 3.1, tin, 2.42, 1.55, 0), Array.from({ length: 9 }, (_, i) => place(new THREE.TorusGeometry(0.645, 0.022, 5, 28), grey, 2.42, 0.2 + i * 0.35, 0, Math.PI / 2)), sculpt(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), v => v.set(v.x * 0.68, v.y * 0.52, v.z * 0.68), v => mix(coat, dark, Math.abs(Math.sin(Math.atan2(v.z, v.x) * 5)) ** 5), 2.42, 3.1, 0), O(0.07, 0.07, 0.07, white, 2.42, 3.64, 0),
+    [-0.1, 0.1].map(x => F(0.025, 2.9, 0.025, ink, 2.62 + x, 1.5, 0.66)), Array.from({ length: 11 }, (_, i) => F(0.2, 0.022, 0.022, ink, 2.62, 0.2 + i * 0.26, 0.66)), Array.from({ length: 12 }, (_, i) => billow(0.17 - i * 0.007, 0.7, LEAFY, SPRING, 2.18 + Math.sin(i * 1.9) * 0.14, 0.1 + i * 0.16, 0.59 - Math.abs(Math.sin(i * 1.9)) * 0.03)),
+  ];
+}
+const windmill = () => {
+  const timber = mix(white, grey, 0.25), foot = 0.62, top = 0.13, tall = 3.7, at = (k, j, t) => [k * lerp(foot, top, t), t * tall, j * lerp(foot, top, t)], corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+  return [corners.map(([k, j]) => rod(at(k, j, 0), at(k, j, 1), 0.045, timber)), [0.22, 0.45, 0.66, 0.84].map((t, n, all) => corners.map((q, i) => { const w = corners[(i + 1) % 4]; return [rod(at(...q, t), at(...w, t), 0.024, timber), rod(at(...q, n ? all[n - 1] : 0.02), at(...w, t), 0.016, timber)]; })),
+    B(0.5, 0.07, 0.5, brown, 0, 3.66, 0), pill(0.24, 0.22, 0.5, red, 0, 3.86, 0.05), rod([0, 3.88, -0.1], [0, 3.92, -0.85], 0.025, ink), B(0.04, 0.42, 0.5, red, 0, 3.95, -0.98), F(0.05, 0.09, 0.5, white, 0, 3.95, -0.98), CY(0.02, 0.02, 3.5, steel, 0, 1.8, 0),
+    // it keeps the trough full
+    CR(0.5, 0.46, 0.34, mix(grey, brown, 0.2), 1.05, 0.17, 0.35), CR(0.43, 0.43, 0.02, c('blue', 0.15), 1.05, 0.345, 0.35), place(new THREE.TorusGeometry(0.47, 0.04, 6, 24), grey, 1.05, 0.34, 0.35, Math.PI / 2), rod([0, 0.62, 0], [0.8, 0.55, 0.26], 0.03, steel), [0, 1, 2, 3, 4].map(i => billow(0.13 + i % 2 * 0.05, 0.7, LEAFY, SPRING, -0.75 + Math.sin(i * 3) * 0.2, 0.06, -0.5 + i * 0.25))];
+};
+const millsails = () => [Array.from({ length: 16 }, (_, i) => { const a = i / 16 * Math.PI * 2; return again(sculpt(new THREE.BoxGeometry(1, 1, 1, 1, 3, 1), v => { const t = v.y + 0.5; v.set(v.x * (0.1 + t * 0.17), 0.26 + t * 0.68, v.z * 0.015); }, i % 4 ? white : red, 0, 0, 0, 0, 0.45, 0), 0, 0, 0, 0, 0, a); }), [0.42, 0.8].map(q => place(new THREE.TorusGeometry(q, 0.015, 5, 32), steel)), [0, 1, 2, 3].map(i => F(0.025, 1.6, 0.02, steel, 0, 0, -0.01, 0, 0, i * Math.PI / 4)), O(0.11, 0.11, 0.09, red, 0, 0, 0.03)];
+const WINGS = [PETAL, c('red', 0.25), c('cyan', 0.35), c('magenta', 0.35)];
+const flutterWing = (tint, k) => [O(0.1, 0.012, 0.09, WINGS[tint], k * 0.1, 0, -0.045), O(0.07, 0.012, 0.065, mix(WINGS[tint], WHITE, 0.35), k * 0.075, 0, 0.07), O(0.028, 0.015, 0.028, white, k * 0.14, 0, -0.06), k > 0 ? [O(0.016, 0.016, 0.1, ink), rod([0, 0, -0.08], [0.03, 0.05, -0.16], 0.004, ink), rod([0, 0, -0.08], [-0.03, 0.05, -0.16], 0.004, ink)] : []];
+// What grows (or grazes) beyond the fence, field by field.
+const FIELDS = ['orchard', 'wheat', 'meadow', 'sunflowers', 'pasture', 'tulips'], TULIPS = ['tulipsred', 'tulipsyellow', 'tulipspink'];
+function crop(field, x, i) {
+  const n = Math.abs(x * 7 + i * 11) % 12, odd = Math.abs(x + i) % 2;
+  if (field === 'orchard') return odd ? (n % 4 === 1 ? 'blossom' : 'apple') : n === 6 ? 'milkcans' : 'clover';
+  if (field === 'sunflowers') return 'sunflowers';
+  if (field === 'tulips') return TULIPS[Math.abs(i) % 3];
+  if (field === 'pasture') return n % 6 === 1 ? 'sheep' : n === 4 ? 'tree' : n === 9 ? 'bale' : 'clover';
+  if (field === 'meadow') return n % 4 === 0 ? 'tree' : n === 5 ? 'blossom' : n === 7 ? 'balestack' : 'clover';
+  return 'wheat';
+}
+function farmland() {
+  let plot = 0, deep = 0, before = '';
+  for (const row of rows) {
+    const { i } = row, past = i - finishRow;
+    if (row.type !== 'grass') { before = row.type; if (row.type === 'water') row.outerProps = [-14.3, -11.6, -9.4, -7.3, 7.2, 9.7, 11.9, 14.6].filter((_, j) => (j + i) % 3).map(x => ({ key: 'reeds', x })); continue; }
+    if (before !== 'grass' || deep > 2) { plot++; deep = 0; } before = 'grass'; deep++;
+    row.outerProps = [];
+    for (const s of [1, -1]) { const field = FIELDS[(plot + (s > 0 ? 3 : 0)) % FIELDS.length]; row.outerProps.push({ key: 'fence', x: s * 6.72 }); for (let x = 8; x < 17; x++) row.outerProps.push({ key: crop(field, x * s, i), x: s * (x - 0.35) }); }
+    if (past > 5) for (let x = -6; x <= 6; x++) row.outerProps.push({ key: crop(['tulips', 'sunflowers', 'wheat', 'orchard'][Math.min(3, Math.floor((past - 6) / 3))], x, i), x });
+    if (i % 2 === 0 && i > 0 && past < 6) {
+      const tint = (i / 2 + 8) % 4, bug = row.bug = new THREE.Group(); bug.wings = [1, -1].map(k => { const w = model(`flutter${tint}${k}`, () => flutterWing(tint, k), { cast: false }); bug.add(w); return w; }); bug.home = ((i * 37 + 400) % 11) - 5; bug.scale.setScalar(0.85); row.group.add(bug);
+    }
+  }
+}
+
+// A surfboard: pointed at the nose, square at the tail, curling up at both ends. Its deck sits at water-walking height.
+function board(len, style) {
+  const reach = len / 2 + 0.08, wide = x => 0.43 * (x > 0 ? (1 - x ** 2.4) ** 0.72 : (1 - Math.abs(x) ** 7 * 0.72) * (1 - x * x * 0.2)), lift = x => 0.09 * Math.abs(x) ** 5, wood = c('yellow', 0.45), M = c('magenta', 0.05), Y = c('yellow', 0.08), T = c('cyan', -0.1), N = c('blue', -0.45), C = mix(c('red', 0.1), orange, 0.35);
+  const deck = (x, z) => {                                       // the paint job, by place on the board: x tail to nose, z across
+    const edge = Math.abs(z);
+    if (edge > 0.86) return style === 3 ? N : white;
+    if (style === 0) return x + Math.abs(z) * 0.12 > 0.5 ? M : x > 0.18 ? mix(M, orange, 0.55) : x > -0.38 ? C : x > -0.7 ? orange : Y;   // sunset
+    if (style === 1) { const w = z + Math.sin(x * reach * 3.4) * 0.3; return w > 0.42 ? white : w > 0.12 ? c('cyan', 0.35) : w > -0.3 ? T : N; }                       // a breaking wave
+    if (style === 2) return Math.abs(x) > 0.72 ? white : C;                                                                                                              // aloha
+    return (x > 0.15 + Math.abs(Math.sin(z * 7)) * 0.42) ? (x > 0.45 + Math.abs(Math.sin(z * 7)) * 0.4 ? Y : orange) : mix(ink, N, 0.5);                                   // hot rod
+  };
+  const flower = (x, z, q, color) => [[0, 1, 2, 3, 4].map(i => again(O(q * 0.36, 0.009, q * 0.55, color, 0, 0, q * 0.55), x, 0.022, z, 0, i * 1.257 + x)), O(q * 0.24, 0.016, q * 0.24, Y, x, 0.026, z)];
+  return [
+    sculpt(new THREE.BoxGeometry(1, 1, 1, 60, 2, 22), v => { const x = v.x * 2, z = v.z * 2, round = 1 - Math.abs(z) ** 4 * 0.65; v.set(x * reach, (v.y > 0 ? 0.018 - (1 - round) * 0.05 : v.y < 0 ? -0.085 - 0.075 * round : -0.055) + lift(x), z * wide(x)); }, v => v.y > 0.4 ? deck(v.x * 2, v.z * 2) : v.y > -0.4 ? white : mix(white, steel, 0.35)),
+    style === 2 ? [flower(-0.22 * len, 0.08, 0.17, white), flower(0.02, -0.12, 0.2, white), flower(0.22 * len, 0.06, 0.16, white), flower(-0.09 * len, 0.23, 0.1, c('yellow', 0.4)), flower(0.13 * len, -0.2, 0.1, c('yellow', 0.4))] : F(reach * 1.62, 0.008, 0.022, wood, -0.02, 0.022, 0),
+    style === 0 ? [O(0.27, 0.012, 0.27, white, -0.1 * reach, 0.02, 0), O(0.22, 0.02, 0.22, Y, -0.1 * reach, 0.02, 0)] : [],
+    // grip at the tail, fins below, and a leash trailing behind
+    [-0.13, 0, 0.13].map(z => B(0.3, 0.02, 0.1, mix(ink, grey, 0.2), -reach * 0.8, 0.045, z)), [[-0.78, 0, 0.2], [-0.64, 0.2, 0.14], [-0.64, -0.2, 0.14]].map(([x, z, h]) => O(0.11, h, 0.018, style === 3 ? orange : N, x * reach, -0.18, z, 0, 0, 0.45)),
+    bend(0.014, 0.014, (p, t) => p.set(-reach + 0.05 - t * 0.42, 0.06 - t * 0.38 + Math.sin(t * 9) * 0.03, Math.sin(t * 8) * 0.11), new V3(0, 1, 0), trimLeash(style), trimLeash(style)),
+  ];
+}
+const trimLeash = style => [c('cyan', 0), c('magenta', 0.1), c('yellow', 0.1), c('red', 0.05)][style];
+
+// ---- The volcanoes: one shape shared by the rock and the lava that runs down it -----------------
+const LAVA = [-1.05, -0.2, 0.62, 1.75, -2.3], PEAK = 2.55;       // the way each stream sets off, as an angle from the front
+const turnTo = (a, b) => { const d = a - b; return d - Math.round(d / (Math.PI * 2)) * Math.PI * 2; };
+const vein = (i, t) => LAVA[i] + Math.sin(t * 5.5 + i * 2.1) * 0.13 * t;
+const slope = t => 0.52 + 1.4 * (t ** 1.8 * 0.72 + t * 0.28);
+function crag(a, t) {                                            // t from the lip, 0, to the foot, 1
+  const gully = Math.max(...LAVA.map((_, i) => Math.exp(-((turnTo(a, vein(i, t)) / 0.17) ** 2)))), mid = Math.sin(clamp(t, 0, 1) * Math.PI);
+  const d = slope(t) * (1 + (Math.sin(a * 9 + Math.sin(t * 6)) * 0.035 + Math.sin(a * 21 + t * 9) * 0.014 + Math.sin(t * 25) * 0.012) * (0.35 + mid)) - gully * 0.075 * (0.5 + mid * 0.6);
+  const lip = Math.max(0, 1 - t * 9) * (Math.sin(a * 5 + 1) * 0.07 + Math.sin(a * 11) * 0.045 - gully * 0.13);
+  return [Math.sin(a) * d, PEAK * (1 - t) + lip, Math.cos(a) * d];
+}
+// A stream, laid from the lip downwards, so drawing more of it makes it run.
+const lavaStream = i => () => [sculpt(new THREE.PlaneGeometry(2, 1, 6, 44), v => {
+  const t = 0.5 - v.y, half = (0.085 + Math.sin(t * 17 + i) * 0.018 + t * 0.075) * (t > 0.93 ? 1 + (t - 0.93) * 8 : 1), a = vein(i, t) + v.x * half / slope(t), [x, y, z] = crag(a, t), out = 0.035 + 0.05 * (1 - v.x * v.x) * (0.6 + t * 0.6);
+  v.set(x + Math.sin(a) * out, Math.max(0.03, y + out * 0.55), z + Math.cos(a) * out);
+}, v => { const e = Math.abs(v.x); return e < 0.3 ? c('yellow', 0.25) : mix(c('yellow', 0), c('red', -0.12), clamp((e - 0.3) * 1.5, 0, 1)); })];
+
+// ---- Crabs: for the beach road, and for the party afterwards ------------------------------------
+// Built facing +z, since a crab goes sideways. Legs hang from (±0.36, 0.36), claws from CLAW and each loose pincer from PINCER.
+const snap = beat => 0.5 * Math.abs(Math.cos(beat * Math.PI)) ** 0.7;      // how far a pincer gapes: shut on the half beat
+const CLAW = [0.4, 0.44, 0.14], PINCER = [0.27, 0.53, 0.02];
+const crabTones = coat => ({ deep: mix(coat, mix(BLACK, c('magenta', -0.6), 0.4), 0.45), pale: mix(coat, c('yellow', 0.65), 0.65), light: mix(coat, c('orange', 0.35), 0.45) });
+const crabBody = (coat, shades = false) => () => {
+  const { deep, pale, light } = crabTones(coat), top = (x, z) => 0.44 + 0.27 * Math.sqrt(Math.max(0, 1 - (x / 0.55) ** 2 - (z / 0.37) ** 2));
+  return [
+    // the shell: a broad fan, humped behind the eyes, over a pale ribbed belly
+    sculpt(new THREE.SphereGeometry(1, 40, 26), v => {
+      const wide = Math.abs(v.x), front = Math.max(0, v.z), up = v.y > 0;
+      v.set(v.x * 0.55 * (1 + v.z * 0.1), 0.44 + v.y * (up ? 0.27 + Math.cos(v.x * 9) * 0.012 * (1 - wide) : 0.19) - wide * wide * 0.02, v.z * (0.37 - front * 0.02));
+    }, v => {
+      if (v.y < -0.02) return mix(pale, coat, clamp(0.35 + v.y * 1.6, 0, 1) + (Math.sin(v.z * 26) > 0.55 ? 0.22 : 0));
+      const saddle = Math.exp(-((Math.abs(v.x) - 0.3) ** 2 * 26 + (v.z + 0.1) ** 2 * 9)), rim = clamp(1 - v.y * 5, 0, 1);
+      return mix(mix(mix(coat, deep, clamp(v.y - 0.45, 0, 1) * 0.75), deep, saddle * 0.55), light, rim * 0.8);
+    }),
+    // spines along the rim, longest at the corners, and pearly bumps on top
+    [1, -1].map(k => [0.35, 0.68, 1, 1.32, 1.65].map((a, i) => { const h = [0.055, 0.065, 0.08, 0.1, 0.15][i]; return CO(0.034 + i * 0.003, h * 1.5, i > 2 ? pale : light, k * Math.sin(a) * 0.555, 0.455, Math.cos(a) * 0.365, Math.PI / 2 * Math.cos(a), 0, -k * Math.PI / 2 * Math.sin(a)); })),
+    [[0, -0.2, 0.034], [-0.13, -0.14, 0.028], [0.13, -0.14, 0.028], [-0.25, 0.03, 0.026], [0.25, 0.03, 0.026], [-0.38, -0.06, 0.024], [0.38, -0.06, 0.024], [0, 0.05, 0.026]].map(([x, z, q]) => O(q * 1.25, q * 0.6, q * 1.25, pale, x, top(x, z) - 0.002, z)),
+    // eyes up on stalks, with heavy lids
+    [1, -1].map(k => [bend(0.05, 0.036, (p, t) => p.set(k * (0.12 + t * 0.05), 0.6 + t * 0.25, 0.2 + t * 0.03), new V3(0, 0, 1), coat, light), O(0.112, 0.122, 0.105, white, k * 0.175, 0.92, 0.235),
+      shades ? [] : [O(0.066, 0.078, 0.034, c('cyan', -0.25), k * 0.165, 0.915, 0.317), O(0.042, 0.058, 0.026, ink, k * 0.163, 0.915, 0.334), O(0.018, 0.018, 0.012, WHITE, k * 0.163 + 0.02, 0.942, 0.354)],
+      sculpt(new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.4), v => v.multiply(new V3(0.123, 0.133, 0.117)), coat, k * 0.175, 0.92, 0.232, 0, 0, k * 0.16),
+      O(0.05, 0.03, 0.02, c('red', 0.4), k * 0.27, 0.47, 0.312, 0, k * 0.5), bend(0.012, 0.004, (p, t) => p.set(k * (0.05 + t * 0.1), 0.6 + t * 0.2, 0.3 + t * 0.12), new V3(1, 0, 0), light, deep)]),
+    shades ? [[1, -1].map(k => [O(0.125, 0.085, 0.03, ink, k * 0.165, 0.92, 0.335), O(0.035, 0.014, 0.008, WHITE, k * 0.165 - 0.045, 0.955, 0.362, 0, 0, 0.5)]), B(0.12, 0.028, 0.025, ink, 0, 0.945, 0.34)] : [],
+    // a big open grin
+    sculpt(new THREE.SphereGeometry(1, 18, 10), v => v.set(v.x * 0.125, v.y > 0 ? v.y * 0.012 : v.y * 0.075, v.z * 0.03), mix(c('red', -0.55), ink, 0.3), 0, 0.475, 0.345), O(0.062, 0.025, 0.018, c('red', 0.3), 0, 0.425, 0.362), B(0.13, 0.022, 0.018, WHITE, 0, 0.468, 0.373),
+  ];
+};
+// Three walking legs a side, each with a knee and a dark pointed toe, and a paddle behind.
+const crabLegs = (coat, k) => () => {
+  const { deep, light } = crabTones(coat);
+  return [0.17, 0, -0.16].map((z, i) => { const out = 0.3 - Math.abs(i - 1) * 0.03, knee = [k * out, 0.09, z * 1.45], toe = [k * (out + 0.13), -0.36, z * 1.9];
+    return [bend(0.066, 0.05, (p, t) => p.set(k * (0.02 + t * (out - 0.02)), t * 0.09 + Math.sin(t * Math.PI) * 0.04, z * (1 + t * 0.45)), new V3(0, 0, 1), coat, coat), O(0.056, 0.056, 0.056, light, ...knee),
+      bend(0.052, 0.008, (p, t) => p.set(knee[0] + (toe[0] - knee[0]) * Math.sin(t * Math.PI * 0.5) * (1.25 - t * 0.25), lerp(knee[1], toe[1], t), lerp(knee[2], toe[2], t)), new V3(0, 0, 1), coat, deep)]; })
+    .concat([[bend(0.05, 0.036, (p, t) => p.set(k * t * 0.2, t * 0.02, -0.24 - t * 0.09), new V3(0, 1, 0), coat, light), O(0.1, 0.028, 0.06, light, k * 0.27, 0.02, -0.36, 0, k * 0.5, k * 0.2)]]);
+};
+const crabClaw = (coat, k) => () => {
+  const { deep, pale, light } = crabTones(coat);
+  return [O(0.09, 0.09, 0.09, coat, 0, 0, 0), bend(0.07, 0.058, (p, t) => p.set(k * Math.sin(t * Math.PI * 0.6) * 0.2, t * 0.29, 0.02), new V3(0, 0, 1), coat, coat), O(0.068, 0.05, 0.068, light, k * 0.19, 0.27, 0.02),
+    // the hand, swelling towards the fixed finger
+    sculpt(new THREE.SphereGeometry(1, 22, 16), v => v.set(k * 0.2 + v.x * 0.165 * (1 + v.y * 0.12), 0.425 + v.y * 0.165, 0.02 + v.z * 0.115), v => mix(mix(coat, pale, clamp(v.z * 0.7 - v.y * 0.5, 0, 1) * 0.55), deep, clamp(-v.z - 0.2, 0, 1) * 0.5), 0, 0, 0),
+    [[0.13, 0.47], [0.2, 0.41], [0.27, 0.46]].map(([x, y], i) => O(0.022, 0.022, 0.013, pale, k * x, y, 0.126 - Math.abs(i - 1) * 0.012)),
+    bend(0.088, 0.012, (p, t) => p.set(k * (0.115 - Math.sin(t * Math.PI) * 0.055 + t * 0.06), 0.5 + t * 0.29, 0.02), new V3(0, 0, 1), coat, deep), [0.25, 0.45, 0.65].map(t => O(0.02, 0.017, 0.017, white, k * (0.115 - Math.sin(t * Math.PI) * 0.055 + t * 0.06 + 0.078 - t * 0.06), 0.5 + t * 0.29, 0.02))];
+};
+const crabPincer = (coat, k) => () => {
+  const { deep } = crabTones(coat);
+  return [bend(0.082, 0.012, (p, t) => p.set(k * (Math.sin(t * Math.PI) * 0.06 - t * 0.055), t * 0.29, 0), new V3(0, 0, 1), coat, deep), [0.35, 0.55, 0.72].map(t => O(0.018, 0.016, 0.016, white, k * (Math.sin(t * Math.PI) * 0.06 - t * 0.055 - 0.072 + t * 0.055), t * 0.29, 0))];
+};
 
 // ---- Things that go by. Built facing +x. `by` finishes the sentence "got fluffed by ..." --------
 const red = c('red', -0.1), yel = c('yellow', 0.05), blu = c('blue', -0.1), grn = c('green', -0.15), mag = c('magenta');
@@ -550,21 +888,48 @@ const cowParts = () => {
   ];
 };
 const THINGS = {
-  tractor: { len: 1.7, by: 'a tractor with no brakes', parts: () => [B(1, 0.5, 0.6, red, 0.3, 0.65, 0), B(0.62, 0.66, 0.66, red, -0.4, 0.8, 0), B(0.5, 0.38, 0.7, glass, -0.4, 1.15, 0), B(0.74, 0.1, 0.8, yel, -0.4, 1.4, 0), CY(0.05, 0.05, 0.5, ink, 0.45, 1.1, 0.15), wheel(0.42, -0.42, 0.4), wheel(0.42, -0.42, -0.4), wheel(0.24, 0.5, 0.36), wheel(0.24, 0.5, -0.36), B(0.06, 0.12, 0.4, yel, 0.82, 0.7, 0)] },
-  pickup: { len: 1.9, by: 'a truck full of turnips', parts: () => [B(1.85, 0.36, 0.76, blu, 0, 0.45, 0), B(0.6, 0.45, 0.7, blu, 0.2, 0.8, 0), B(0.64, 0.26, 0.74, glass, 0.2, 0.84, 0), B(0.8, 0.12, 0.6, brown, -0.5, 0.66, 0), [-0.75, -0.5, -0.25].flatMap((x, i) => [0.15, -0.15].map(z => S(0.15, 0.14, 0.15, mix(white, c('magenta'), 0.5), x, 0.78 + (i % 2) * 0.06, z))), wheels(0.22, 0.58, 0.36), B(0.06, 0.12, 0.6, yel, 0.92, 0.5, 0)] },
-  hay: { len: 1.2, roll: 0.6, by: 'a runaway hay bale', parts: () => [CY(0.6, 0.6, 0.8, yel, 0, 0, 0, Math.PI / 2), [0.35, 0.2].flatMap(r => [TO(r, 0.03, c('yellow', -0.35), 0, 0, 0.4), TO(r, 0.03, c('yellow', -0.35), 0, 0, -0.4)]), B(0.1, 1.22, 0.1, c('red', -0.3), 0, 0, 0.2)] },
+  tractor: { len: 1.7, by: 'a tractor with no brakes', parts: tractor, wheels: [1, -1].flatMap(k => [[-0.42, 0.46, k * 0.4, 0.46, 0.24, yel], [0.58, 0.27, k * 0.36, 0.27, 0.16, yel]]) },
+  pickup: { len: 1.9, styles: 3, by: 'a truck full of turnips', parts: pickup, wheels: [1, -1].flatMap(k => [0.58, -0.58].map(x => [x, 0.25, k * 0.36, 0.25, 0.16])) },
+  hay: { len: 1.2, roll: 0.6, by: 'a runaway hay bale', parts: roundBale },
   taxi: { len: 1.8, by: 'a taxi that did NOT stop', parts: () => [B(1.75, 0.36, 0.8, yel, 0, 0.42, 0), B(0.95, 0.4, 0.7, yel, -0.08, 0.76, 0), B(0.99, 0.26, 0.6, glass, -0.08, 0.76, 0), B(0.75, 0.26, 0.74, glass, -0.08, 0.76, 0), B(0.32, 0.15, 0.2, white, -0.08, 1.04, 0), [-0.6, -0.3, 0, 0.3, 0.6].map((x, i) => B(0.15, 0.08, 0.83, i % 2 ? white : ink, x, 0.45, 0)), wheels(0.21, 0.56, 0.38)] },
   bus: { len: 3.4, by: 'the number 9 bus', parts: () => [B(3.35, 1.05, 0.86, red, 0, 0.78, 0), [-1.2, -0.6, 0, 0.6, 1.2].map(x => B(0.45, 0.36, 0.9, glass, x, 1, 0)), B(0.06, 0.5, 0.7, glass, 1.67, 0.95, 0), B(3.1, 0.08, 0.9, white, 0, 0.6, 0), B(0.8, 0.12, 0.5, white, -0.7, 1.35, 0), wheels(0.24, 1.1, 0.4)] },
   icecream: { len: 2.2, by: 'an ice cream truck', parts: () => [B(1.5, 0.95, 0.82, white, -0.3, 0.75, 0), B(0.65, 0.6, 0.8, c('magenta', 0.3), 0.75, 0.55, 0), B(0.3, 0.3, 0.84, glass, 0.82, 0.75, 0), B(1.52, 0.14, 0.86, c('magenta', 0.3), -0.3, 0.45, 0), B(0.8, 0.4, 0.86, glass, -0.35, 0.9, 0), CO(0.2, 0.5, orange, -0.3, 1.42, 0, Math.PI), S(0.24, 0.22, 0.24, c('red', 0.4), -0.3, 1.76, 0), S(0.07, 0.07, 0.07, red, -0.3, 2, 0), wheels(0.22, 0.68, 0.38)] },
-  buggy: { len: 1.7, by: 'a dune buggy', parts: () => [B(1.5, 0.28, 0.6, c('magenta', -0.1), 0, 0.45, 0), B(0.3, 0.3, 0.5, ink, -0.15, 0.68, 0), [0.28, -0.28].flatMap(z => [CY(0.04, 0.04, 0.75, white, 0.22, 0.85, z, 0, 0, 0.5), CY(0.04, 0.04, 0.6, white, -0.4, 0.85, z)]), B(0.5, 0.06, 0.64, white, -0.2, 1.16, 0), wheels(0.3, 0.55, 0.4)] },
-  crab: { len: 1.5, wobble: true, by: 'a crab with places to be', parts: () => [S(0.55, 0.3, 0.4, red, 0, 0.5, 0), [0.35, 0, -0.35].flatMap(x => [0.4, -0.4].map(z => CY(0.05, 0.03, 0.5, c('red', -0.3), x, 0.28, z, z > 0 ? -0.6 : 0.6))), [0.6, -0.6].flatMap(x => [S(0.22, 0.2, 0.14, red, x, 0.8, 0.22), CO(0.1, 0.3, red, x - 0.08, 1.02, 0.22, 0, 0, 0.3), CO(0.08, 0.26, red, x + 0.1, 1, 0.22, 0, 0, -0.35)]), [0.16, -0.16].flatMap(x => [CY(0.03, 0.03, 0.3, red, x, 0.85, 0.2), S(0.11, 0.11, 0.11, white, x, 1.04, 0.2), S(0.055, 0.06, 0.05, ink, x, 1.05, 0.3)])] },
+  buggy: { len: 1.7, styles: 3, by: 'a dune buggy', parts: buggy, wheels: [0.41, -0.41].flatMap(z => [[0.55, 0.27, z, 0.27, 0.17], [-0.53, 0.32, z, 0.32, 0.22]]) },
+  crab: { len: 1.5, wobble: true, sideways: true, by: 'a crab with places to be', parts: () => crabBody(red)(), legs: [1, -1].flatMap(k => [
+    [k * 0.36, 0.36, 0, k > 0 ? 0 : Math.PI, () => crabLegs(red, k)(), 0.2],
+    [k * CLAW[0], CLAW[1], CLAW[2], k > 0 ? 1 : 2.4, () => crabClaw(red, k)(), 0.16, [[k * PINCER[0], PINCER[1], PINCER[2], () => crabPincer(red, k)(), k]]]]) },
   ball: { len: 1.2, roll: 0.6, by: 'a giant beach ball', parts: () => [red, white, blu, white, yel, white].map((col, i) => place(new THREE.SphereGeometry(0.6, 4, 12, i * Math.PI / 3, Math.PI / 3), col, 0, 0, 0, Math.PI / 2)) },
   plow: { len: 2.3, by: 'a very chilly snowplow', parts: () => [B(1.2, 0.6, 0.76, orange, -0.4, 0.65, 0), B(0.6, 0.85, 0.74, orange, 0.4, 0.8, 0), B(0.4, 0.35, 0.78, glass, 0.42, 1, 0), CY(0.1, 0.1, 0.14, red, 0.4, 1.28, 0), S(0.5, 0.22, 0.35, white, -0.4, 0.97, 0), B(0.14, 0.62, 1, yel, 1.05, 0.42, 0, 0, 0, -0.25), B(0.4, 0.1, 0.3, ink, 0.82, 0.35, 0), wheels(0.26, 0.55, 0.38)] },
   penguin: { len: 1.5, wobble: true, by: 'a sledding penguin', parts: () => [B(1.4, 0.1, 0.62, red, 0, 0.26, 0), [0.24, -0.24].map(z => B(1.4, 0.07, 0.07, steel, 0, 0.1, z)), S(0.5, 0.28, 0.3, ink, -0.05, 0.56, 0), S(0.46, 0.2, 0.24, white, -0.02, 0.46, 0), S(0.24, 0.25, 0.24, ink, 0.45, 0.82, 0), CO(0.09, 0.26, orange, 0.74, 0.82, 0, 0, 0, -Math.PI / 2), [0.19, -0.19].flatMap(z => [S(0.08, 0.09, 0.05, white, 0.55, 0.9, z), S(0.04, 0.045, 0.03, ink, 0.58, 0.9, z * 1.22)]), TO(0.22, 0.07, grn, 0.3, 0.68, 0, 0, Math.PI / 2), [0.36, -0.36].map(z => S(0.26, 0.05, 0.12, ink, -0.15, 0.62, z, z * -1.6)), [0.12, -0.12].map(z => S(0.16, 0.05, 0.08, orange, -0.6, 0.45, z))] },
   snowball: { len: 1.3, roll: 0.65, by: 'a snowball. A BIG one', parts: () => [place(new THREE.IcosahedronGeometry(0.65, 2), white), R(0.16, mix(white, blu, 0.35), 0.5, 0.2, 0.3), R(0.16, mix(white, blu, 0.35), -0.4, 0.3, 0.35), R(0.15, mix(white, blu, 0.35), 0, -0.5, 0.35), CY(0.02, 0.03, 0.5, brown, 0.1, 0.65, 0.2, 0.3, 0, 0.4), CO(0.06, 0.3, orange, -0.1, -0.2, 0.7, Math.PI / 2)] },
-  rex: { len: 2, wobble: true, by: 'a T-rex late for lunch', parts: () => [S(0.55, 0.42, 0.34, grn, -0.1, 0.95, 0, 0, 0, 0.3), CO(0.26, 1, grn, -0.8, 0.85, 0, 0, 0, 1.75), B(0.6, 0.42, 0.44, grn, 0.65, 1.48, 0), B(0.5, 0.12, 0.36, grn, 0.65, 1.2, 0, 0, 0, -0.15), B(0.46, 0.08, 0.4, white, 0.7, 1.28, 0), [0.22, -0.22].flatMap(z => [S(0.1, 0.1, 0.06, white, 0.55, 1.6, z), S(0.05, 0.05, 0.05, ink, 0.58, 1.6, z * 1.18), B(0.24, 0.5, 0.2, leaf, -0.1, 0.4, z), B(0.36, 0.12, 0.22, leaf, 0, 0.08, z), B(0.22, 0.07, 0.07, leaf, 0.42, 0.95, z)]), [-0.5, -0.2, 0.1, 0.35].map((x, i) => CO(0.09, 0.22, orange, x, 1.3 + i * 0.1 - (i === 0 ? 0.1 : 0), 0))] },
-  trike: { len: 2.3, wobble: true, by: 'a triceratops stampede', parts: () => [S(0.75, 0.42, 0.42, mag, -0.2, 0.72, 0), CO(0.22, 0.7, mag, -1, 0.65, 0, 0, 0, 1.7), CY(0.46, 0.46, 0.1, c('magenta', -0.35), 0.42, 0.95, 0, 0, 0, Math.PI / 2 - 0.35), S(0.38, 0.26, 0.26, mag, 0.72, 0.72, 0), [0.15, -0.15].flatMap(z => [CO(0.06, 0.45, white, 0.82, 1.05, z, 0, 0, -0.9), S(0.06, 0.07, 0.05, white, 0.82, 0.86, z * 1.45), S(0.035, 0.04, 0.04, ink, 0.85, 0.86, z * 1.7)]), CO(0.06, 0.22, white, 1.04, 0.86, 0, 0, 0, -0.7), [0.35, -0.65].flatMap(x => [0.24, -0.24].map(z => CY(0.13, 0.15, 0.45, c('magenta', -0.35), x, 0.22, z)))] },
-  jeep: { len: 1.8, by: 'a lost safari jeep', parts: () => [B(1.7, 0.4, 0.78, yel, 0, 0.5, 0), [-0.5, 0, 0.55].map((x, i) => B(0.2, 0.42, 0.82, i % 2 ? leaf : c('yellow', -0.4), x, 0.5, 0)), B(0.08, 0.4, 0.7, glass, 0.3, 0.86, 0, 0, 0, 0.2), B(0.9, 0.08, 0.76, leaf, -0.25, 1.2, 0), [0.32, -0.32].map(z => CY(0.03, 0.03, 0.55, ink, -0.62, 0.92, z)), CY(0.2, 0.2, 0.12, ink, -0.9, 0.6, 0, 0, 0, Math.PI / 2), wheels(0.26, 0.55, 0.38)] },
+  rex: { len: 2, wobble: true, by: 'a T-rex late for lunch', legs: [[-0.08, 0.8, 0.23, 0, rexLeg], [-0.08, 0.8, -0.23, Math.PI, rexLeg]], parts: () => {
+    const { hide, dark, belly, claw } = REX, gum = c('red', -0.35);
+    return [spine([[-1.36, 1.08, 0.012, 0.012], [-1.05, 0.93, 0.075, 0.065], [-0.66, 0.87, 0.17, 0.145], [-0.26, 0.9, 0.3, 0.25], [0.08, 1, 0.33, 0.275], [0.31, 1.18, 0.26, 0.22], [0.43, 1.37, 0.21, 0.18], [0.53, 1.52, 0.17, 0.16]], striped(REX, 62, 0.08, 0.86), 44),
+      // the head: deep at the cheeks, square at the nose, and grinning
+      snoutOf(0.36, x => [0.165 - x * 0.03, 0.19 - Math.max(0, x) * 0.055, -x * 0.015], v => mix(hide, dark, clamp(v.y - 0.45, 0, 1) * 0.9), 0.72, 1.59, 0),
+      snoutOf(0.31, x => [0.07 - x * 0.012, 0.165 - Math.max(0, x) * 0.05], v => mix(hide, belly, clamp(0.3 - v.y, 0, 1)), 0.68, 1.33, 0, 0, 0, -0.2), O(0.27, 0.07, 0.13, gum, 0.66, 1.41, 0, 0, 0, -0.1), O(0.18, 0.03, 0.08, c('red', 0.25), 0.75, 1.405, 0, 0, 0, -0.12),
+      [1, -1].map(s => [[0, 1, 2, 3, 4].map(i => CO(0.024, 0.085, WHITE, 0.62 + i * 0.09, 1.425, s * (0.165 - i * 0.012), Math.PI)), [0, 1, 2].map(i => CO(0.02, 0.065, WHITE, 0.7 + i * 0.09, 1.405 - i * 0.018, s * (0.13 - i * 0.012))),
+        dinoEye(0.61, 1.66, s * 0.175, 0.085, gold), O(0.12, 0.036, 0.055, dark, 0.63, 1.73, s * 0.15, 0, 0, -0.28), O(0.022, 0.018, 0.016, ink, 1.03, 1.65, s * 0.075),
+        // the famous little arms
+        bend(0.055, 0.035, (p, t) => p.set(0.3 + t * 0.2, 1.06 - Math.sin(t * Math.PI * 0.8) * 0.1, s * (0.21 + t * 0.04)), new V3(0, 0, 1), hide, hide), [-0.02, 0.025].map(z => CO(0.018, 0.07, claw, 0.53, 0.985, s * 0.25 + z, 0, 0, -2))]),
+      // a ridge of spines
+      [[-1.02, 0.99, 0.05], [-0.8, 1.03, 0.065], [-0.57, 1.09, 0.08], [-0.33, 1.2, 0.09], [-0.1, 1.31, 0.095], [0.1, 1.42, 0.09], [0.26, 1.55, 0.08], [0.38, 1.67, 0.07]].map(([x, y, r], i) => O(r * 0.75, r * 1.35, 0.028, i % 2 ? orange : c('orange', -0.15), x, y, 0, 0, 0, 0.45))];
+  } },
+  trike: { len: 2.3, wobble: true, by: 'a triceratops stampede', legs: [[0.3, 0.55, 0.25, 0, trikeLeg(false)], [0.3, 0.55, -0.25, Math.PI, trikeLeg(false)], [-0.55, 0.55, 0.25, Math.PI, trikeLeg(true)], [-0.55, 0.55, -0.25, 0, trikeLeg(true)]], parts: () => {
+    const { hide, dark, belly } = TRIKE, tilt = 0.32, rim = c('orange', 0.1);
+    const shield = (r, a, out = 0) => [0.44 + Math.cos(tilt) * out - Math.sin(tilt) * r * Math.cos(a), 0.98 + Math.sin(tilt) * out + Math.cos(tilt) * r * Math.cos(a), r * Math.sin(a)];
+    return [spine([[-1.34, 0.42, 0.015, 0.015], [-1.08, 0.53, 0.085, 0.08], [-0.76, 0.7, 0.24, 0.23], [-0.35, 0.82, 0.37, 0.37], [0.05, 0.82, 0.37, 0.37], [0.36, 0.78, 0.27, 0.27], [0.62, 0.76, 0.17, 0.18]], striped(TRIKE, 50, 0.12, 0.8), 40),
+      // the frill, painted like a sunset
+      sculpt(new THREE.SphereGeometry(1, 28, 20), v => v.set(v.x * 0.055 - (v.y * v.y + v.z * v.z) * 0.05, v.y * 0.5, v.z * 0.5), v => { const r = Math.hypot(v.y, v.z); return r > 0.88 ? dark : r > 0.68 ? rim : r > 0.55 ? c('yellow', 0.25) : hide; }, 0.44, 0.98, 0, 0, 0, tilt),
+      Array.from({ length: 13 }, (_, i) => { const a = (i - 6) * 0.36; return O(0.052, 0.065, 0.058, bone, ...shield(0.5, a, -0.04)); }), [-1.15, -0.4, 0.4, 1.15].map(a => O(0.025, 0.075, 0.055, mag, ...shield(0.29, a, 0.045), 0, 0, tilt)),
+      // the head: broad cheeks down to a parrot's beak
+      snoutOf(0.36, x => [0.22 - Math.max(0, x) * 0.09, 0.225 - Math.max(0, x) * 0.13, -Math.max(0, x) * 0.05], v => mix(hide, belly, clamp(-v.y * 1.4 - 0.15, 0, 1)), 0.79, 0.75, 0),
+      bend(0.115, 0.018, (p, t) => p.set(1.06 + Math.sin(t * Math.PI * 0.62) * 0.17, 0.75 - t * t * 0.21, 0), new V3(0, 0, 1), bone, c('orange', -0.35)), B(0.26, 0.018, 0.29, dark, 0.98, 0.62, 0, 0, 0, 0.08),
+      bend(0.07, 0.012, (p, t) => p.set(1.02 + t * 0.09, 0.88 + t * 0.2, 0), new V3(0, 0, 1), bone, white),
+      [1, -1].map(s => [bend(0.075, 0.012, (p, t) => p.set(0.76 + t * 0.42, 0.9 + t * 0.2 + t * t * 0.22, s * (0.13 + Math.sin(t * Math.PI) * 0.05)), new V3(0, 0, 1), bone, white), O(0.085, 0.045, 0.085, dark, 0.77, 0.9, s * 0.13),
+        dinoEye(0.83, 0.82, s * 0.205, 0.072, c('cyan', -0.2)), O(0.09, 0.028, 0.045, dark, 0.83, 0.895, s * 0.205, 0, 0, -0.2), O(0.02, 0.016, 0.012, ink, 1.08, 0.79, s * 0.1), CO(0.05, 0.13, bone, 0.62, 0.62, s * 0.24, s * 2.2)])];
+  } },
+  jeep: { len: 1.8, by: 'a lost safari jeep', parts: jeep, wheels: [0.41, -0.41].flatMap(z => [0.56, -0.56].map(x => [x, 0.28, z, 0.28, 0.18, c('red', -0.12)])) },
   ufo: { len: 1.7, hover: true, by: 'a UFO with a learner driver', parts: () => [S(0.85, 0.2, 0.62, steel, 0, 0.65, 0), CY(0.5, 0.3, 0.16, mag, 0, 0.5, 0), S(0.4, 0.38, 0.36, glass, 0, 0.8, 0), S(0.17, 0.2, 0.16, grn, 0, 1.2, 0), [0.1, -0.1].flatMap(x => [CY(0.015, 0.015, 0.22, grn, x, 1.42, 0, 0, 0, -x * 3), S(0.05, 0.05, 0.05, yel, x * 1.4, 1.54, 0)]), S(0.07, 0.09, 0.05, ink, 0.07, 1.22, 0.14), S(0.07, 0.09, 0.05, ink, -0.08, 1.22, 0.14), [0, 1, 2, 3, 4, 5, 6, 7].map(i => S(0.075, 0.075, 0.075, i % 2 ? yel : red, Math.cos(i * 0.785) * 0.76, 0.68, Math.sin(i * 0.785) * 0.56))] },
   rover: { len: 1.8, by: 'a moon rover doing wheelies', parts: () => [B(1.5, 0.16, 0.6, yel, 0, 0.55, 0), B(0.45, 0.35, 0.5, steel, -0.45, 0.8, 0), B(0.5, 0.05, 0.7, blu, 0.1, 0.95, 0, 0, 0, 0.25), CY(0.03, 0.03, 0.7, steel, 0.5, 0.95, 0), CY(0.26, 0.06, 0.14, white, 0.5, 1.35, 0, 0.4, 0, -0.5), B(0.2, 0.14, 0.16, ink, 0.62, 0.75, 0), [-0.6, 0, 0.6].flatMap(x => [...wheel(0.25, x, 0.38), ...wheel(0.25, x, -0.38)])] },
   cow: { len: 1.8, hover: true, by: 'a flying moon cow. Moo', parts: () => [
@@ -587,15 +952,19 @@ const THINGS = {
 
 // ---- Things to ride (any length) and to stand on ----------------------------------------------
 const RIDES = {
-  log: len => [CY(0.36, 0.36, len, brown, 0, -0.32, 0, 0, 0, Math.PI / 2), [1, -1].flatMap(s => [CY(0.29, 0.29, 0.03, c('yellow', 0.25), s * len / 2, -0.32, 0, 0, 0, Math.PI / 2), CY(0.16, 0.16, 0.05, c('yellow', -0.25), s * len / 2, -0.32, 0, 0, 0, Math.PI / 2)]), B(len * 0.5, 0.04, 0.06, c('orange', -0.75), -0.1, 0.03, 0.12), B(len * 0.3, 0.04, 0.06, c('orange', -0.75), 0.2, 0.02, -0.16), CY(0.09, 0.1, 0.2, brown, len * 0.3, 0, -0.28, -0.8), S(0.14, 0.04, 0.1, leaf, len * 0.3, 0.08, -0.36)],
+  log: farmLog,
   barge: len => [B(len, 0.34, 0.84, blu, 0, -0.2, 0), B(len - 0.2, 0.06, 0.68, c('yellow', 0.15), 0, -0.02, 0), [1, -1].map(s => TO(0.14, 0.05, white, s * len * 0.3, -0.18, 0.43)), B(len - 0.04, 0.08, 0.88, white, 0, -0.1, 0)],
-  surfboard: len => [S(len / 2 + 0.08, 0.1, 0.42, white, 0, -0.08, 0), S(len / 2 - 0.1, 0.1, 0.27, c('magenta', 0.1), 0, -0.065, 0), B(len * 0.8, 0.03, 0.09, yel, 0, 0.03, 0), CO(0.12, 0.3, c('magenta'), -len * 0.4, -0.25, 0, Math.PI)],
+  surfboard: board,
   floe: len => [B(len, 0.26, 0.86, white, 0, -0.12, 0), B(len + 0.14, 0.24, 0.94, mix(white, c('cyan'), 0.5), 0, -0.27, 0), B(0.5, 0.05, 0.14, mix(white, c('cyan'), 0.3), len * 0.2, 0.02, 0.1, 0, 0.5), B(0.3, 0.05, 0.1, mix(white, c('cyan'), 0.3), -len * 0.25, 0.02, -0.15, 0, -0.4)],
   turtles: len => Array.from({ length: Math.max(1, Math.round(len)) }, (_, i) => { const x = -len / 2 + (i + 0.5) * len / Math.round(len); return [S(0.5, 0.24, 0.4, c('green', -0.45), x, -0.2, 0), S(0.36, 0.12, 0.28, grn, x, -0.03, 0), S(0.16, 0.13, 0.14, c('green', 0.15), x + 0.56, -0.16, 0), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, 0.11), S(0.035, 0.04, 0.03, ink, x + 0.64, -0.11, -0.11), [0.36, -0.36].flatMap(z => [S(0.18, 0.05, 0.12, c('green', 0.15), x + 0.22, -0.24, z), S(0.14, 0.05, 0.1, c('green', 0.15), x - 0.3, -0.24, z)])]; }),
   meteor: len => [B(len, 0.3, 0.8, grey, 0, -0.16, 0), R(0.42, grey, -len / 2 + 0.25, -0.35, 0), R(0.4, grey, len / 2 - 0.25, -0.35, 0.05), R(0.45, grey, 0, -0.45, 0), CY(0.17, 0.14, 0.05, c('muted', -0.15), len * 0.22, 0, 0.12), CY(0.11, 0.09, 0.05, c('muted', -0.15), -len * 0.2, 0, -0.16), S(0.12, 0.06, 0.12, orange, -len / 2, -0.25, 0)],
 };
 const PADS = {
-  lily: () => [place(new THREE.CylinderGeometry(0.46, 0.4, 0.1, 16, 1, false, 0.3, 5.7), grn, 0, -0.05, 0), S(0.1, 0.09, 0.1, c('magenta', 0.5), 0.26, 0.04, -0.22), S(0.05, 0.06, 0.05, yel, 0.26, 0.1, -0.22)],
+  lily: () => {
+    const pink = c('magenta', 0.45), pale = mix(white, pink, 0.25);
+    return [sculpt(new THREE.CylinderGeometry(0.47, 0.4, 0.09, 40, 1, false, 0.3, 5.7), v => { if (v.y > 0 && Math.hypot(v.x, v.z) > 0.4) v.y += 0.03; }, v => { const q = Math.hypot(v.x, v.z); return v.y < 0 ? c('green', -0.45) : q > 0.4 ? c('green', 0.12) : c('green', -0.25); }, 0, -0.055, 0), Array.from({ length: 9 }, (_, i) => { const a = 0.62 + i * 0.63; return F(0.014, 0.008, 0.36, c('green', 0.2), Math.sin(a) * 0.22, 0.0, Math.cos(a) * 0.22, -0.07, a); }),
+      [[8, 0.17, 1.05, pink], [6, 0.14, 0.55, pale]].map(([n, l, lean, tone]) => Array.from({ length: n }, (_, i) => again(Q(0.05, l, tone, white, 0, 0, 0, lean), 0.27, 0.02, -0.22, 0, i / n * Math.PI * 2 + lean))), O(0.045, 0.05, 0.045, yel, 0.27, 0.07, -0.22)];
+  },
   crate: () => [B(0.86, 0.42, 0.86, c('yellow', -0.2), 0, -0.2, 0), B(0.9, 0.08, 0.16, brown, 0, 0, 0.3), B(0.9, 0.08, 0.16, brown, 0, 0, -0.3)],
   ring: () => [TO(0.33, 0.15, c('red', 0.15), 0, -0.1, 0, Math.PI / 2), CY(0.3, 0.3, 0.06, white, 0, -0.06, 0), [0, 1, 2, 3].map(i => B(0.14, 0.31, 0.34, white, Math.cos(i * 1.57 + 0.78) * 0.33, -0.1, Math.sin(i * 1.57 + 0.78) * 0.33, 0, -i * 1.57 + 0.78))],
   ice: () => [CY(0.46, 0.5, 0.2, white, 0, -0.1, 0), CY(0.5, 0.42, 0.16, mix(white, c('cyan'), 0.5), 0, -0.26, 0)],
@@ -608,10 +977,32 @@ const palm = () => [0, 1, 2, 3].map(i => CY(0.08, 0.11, 0.4, i % 2 ? brown : c('
 const rock = (a, snow) => [R(0.4, a, 0, 0.22, 0, 0.3, 0.4), R(0.24, mix(a, BLACK, 0.15), 0.28, 0.14, 0.2), snow ? S(0.3, 0.12, 0.3, snow, 0, 0.52, 0) : []];
 const building = (h, a, b) => [F(1.9, h, 0.92, a, 0, h / 2, 0), F(2, 0.14, 0.98, b, 0, h, 0), Array.from({ length: Math.floor(h / 0.6) }, (_, j) => [-0.6, 0, 0.6].map((x, i) => F(0.32, 0.34, 0.06, (i + j * 2) % 3 ? glass : c('yellow', 0.35), x, 0.45 + j * 0.6, 0.46)))];
 const PROPS = {
-  tree: () => tree(leaf, grn), apple: () => [tree(grn, c('green', 0.1)), [[0.3, 0.6, 0.42], [-0.2, 0.8, 0.42], [0.42, 0.75, -0.1], [0.1, 1.2, 0.3]].map(p => S(0.08, 0.08, 0.08, red, ...p))],
-  bale: () => [B(0.84, 0.5, 0.66, yel, 0, 0.25, 0), [-0.2, 0.2].map(x => B(0.05, 0.53, 0.69, c('red', -0.35), x, 0.25, 0))],
-  pumpkin: () => [[0, 1, 2, 3, 4].map(i => S(0.2, 0.27, 0.2, orange, Math.cos(i * 1.257) * 0.17, 0.26, Math.sin(i * 1.257) * 0.17)), CY(0.04, 0.06, 0.18, leaf, 0, 0.56, 0, 0, 0, 0.2), CO(0.06, 0.07, ink, 0.1, 0.33, 0.36), CO(0.06, 0.07, ink, -0.1, 0.33, 0.36), B(0.22, 0.05, 0.05, ink, 0, 0.2, 0.36)],
-  scarecrow: () => [CY(0.04, 0.04, 1, brown, 0, 0.5, 0), B(0.9, 0.16, 0.18, blu, 0, 0.78, 0), B(0.36, 0.45, 0.24, blu, 0, 0.64, 0), S(0.19, 0.2, 0.19, c('yellow', 0.3), 0, 1.08, 0), CY(0.28, 0.28, 0.04, brown, 0, 1.2, 0), CO(0.17, 0.26, brown, 0, 1.33, 0)],
+  tree: () => farmTree(c('green', -0.45), c('green', 0.02)),
+  apple: () => [farmTree(c('green', -0.38), c('green', 0.14)), [[0.2, 0.86, 0.37], [-0.16, 1.02, 0.35], [-0.42, 0.82, 0.25], [0.46, 0.88, 0.2], [0.05, 0.7, 0.36], [0.22, 1.22, 0.23], [-0.2, 1.3, 0.12], [-0.05, 0.86, 0.44], [0.36, 1.05, -0.12], [-0.4, 1.0, -0.1]].map(p => S(0.065, 0.065, 0.065, red, ...p)), [[0.42, 0.05, 0.28], [-0.3, 0.05, 0.4]].map(p => S(0.055, 0.055, 0.055, red, ...p))],
+  blossom: () => [farmTree(new THREE.Color('#e88fa8'), new THREE.Color('#ffe3e8')), Array.from({ length: 9 }, (_, i) => F(0.07, 0.012, 0.05, new THREE.Color('#ffc4d0'), Math.sin(i * 2.4) * (0.2 + i * 0.035), 0.012, Math.cos(i * 2.4) * (0.2 + i * 0.035), 0, i))],
+  wheat: () => Array.from({ length: 30 }, (_, i) => { const x = (i % 6 - 2.5) * 0.17 + Math.sin(i * 5) * 0.06, z = (Math.floor(i / 6) - 2) * 0.2 + Math.cos(i * 7) * 0.05, h = 0.42 + (i * 7 % 5) * 0.035, lean = Math.sin(i * 3) * 0.12; return [place(new THREE.CylinderGeometry(0.014, 0.022, h, 3, 1, true), straw(0.12), x, h / 2, z, 0, i, lean), place(new THREE.OctahedronGeometry(1).scale(0.042, 0.17, 0.042), straw(0.45 + (i % 4) * 0.17), x - lean * h * 0.5, h + 0.06, z, 0, i, lean * 1.6)]; }),
+  sunflowers: () => [sunflower(-0.25, -0.2, 0.86, 0.15), sunflower(0.24, -0.08, 0.72, -0.15), sunflower(-0.06, 0.25, 0.56, 0.05)],
+  tulipsred: tulips(c('red', 0.02)), tulipsyellow: tulips(PETAL), tulipspink: tulips(c('magenta', 0.3)),
+  clover: () => [Array.from({ length: 7 }, (_, i) => place(new THREE.ConeGeometry(0.03, 0.2 + i % 3 * 0.05, 3), i % 2 ? LEAFY : SPRING, Math.sin(i * 2.4) * 0.36, 0.08, Math.cos(i * 3.1) * 0.34, 0, i, Math.sin(i) * 0.3)), [[-0.25, 0.2, white], [0.22, -0.18, c('magenta', 0.45)], [0.1, 0.32, PETAL]].map(([x, z, tone]) => [CY(0.008, 0.01, 0.16, LEAFY, x, 0.08, z), again(place(new THREE.CircleGeometry(0.07, 7), tone), x, 0.17, z, -0.9), S(0.026, 0.026, 0.026, tone === PETAL ? orange : yel, x, 0.178, z + 0.008)])],
+  reeds: () => Array.from({ length: 6 }, (_, i) => { const x = Math.sin(i * 2.6) * 0.32, h = 0.7 + (i * 5 % 4) * 0.12; return [place(new THREE.ConeGeometry(0.025, h, 4), i % 2 ? LEAFY : SPRING, x, h / 2 - 0.42, -0.46, 0, 0, Math.sin(i * 4) * 0.16), i % 2 ? CY(0.035, 0.035, 0.17, mix(brown, BLACK, 0.3), x + 0.05, h - 0.36, -0.46) : []]; }),
+  fence: () => [[0.3, -0.3].map(z => [B(0.07, 0.55, 0.09, white, 0, 0.27, z), place(new THREE.ConeGeometry(0.065, 0.09, 4), white, 0, 0.58, z, 0, Math.PI / 4)]), [0.2, 0.41].map(y => F(0.035, 0.07, 1.02, white, 0, y, 0))],
+  sheep: () => { const wool = mix(white, c('yellow', 0.6), 0.15), face = mix(ink, grey, 0.25); return [billow(0.33, 0.85, mix(wool, grey, 0.35), WHITE, 0, 0.48, 0, 2), billow(0.18, 0.9, wool, WHITE, 0.26, 0.6, 0.03), billow(0.1, 1, wool, WHITE, -0.34, 0.52, 0), [0.16, -0.16].flatMap(x => [0.12, -0.12].map(z => CY(0.035, 0.03, 0.26, face, x, 0.13, z))), O(0.14, 0.1, 0.09, face, 0.42, 0.56, 0.05, 0, -0.3, -0.45), billow(0.1, 0.7, wool, WHITE, 0.33, 0.7, 0.03), [1, -1].map(k => [O(0.03, 0.02, 0.07, face, 0.34, 0.62, 0.04 + k * 0.13, k * 0.3), O(0.022, 0.026, 0.018, white, 0.45, 0.61, 0.045 + k * 0.07), O(0.012, 0.014, 0.01, ink, 0.465, 0.61, 0.045 + k * 0.083)])]; },
+  balestack: () => [haybale(0.72, 0.36, 0.44, 0.02, 0.18, 0.2, 0, 0.08), haybale(0.72, 0.36, 0.44, -0.03, 0.18, -0.26, 0, -0.05), haybale(0.7, 0.34, 0.44, 0, 0.53, -0.04, 0, 0.3)],
+  milkcans: () => [[-0.2, 0.06, 1], [0.2, -0.05, 0.86]].map(([x, z, q]) => [CR(0.15 * q, 0.16 * q, 0.38 * q, steel, x, 0.2 * q, z), CR(0.085 * q, 0.15 * q, 0.12 * q, steel, x, 0.45 * q, z), CR(0.085 * q, 0.085 * q, 0.09 * q, grey, x, 0.54 * q, z), CR(0.11 * q, 0.1 * q, 0.05 * q, white, x, 0.6 * q, z), [0.1, 0.32].map(y => place(new THREE.TorusGeometry(0.16 * q, 0.012, 5, 20), grey, x, y * q, z, Math.PI / 2)), [1, -1].map(k => place(new THREE.TorusGeometry(0.05 * q, 0.014, 5, 10), grey, x + k * 0.14 * q, 0.46 * q, z))]),
+  barrow: () => [sculpt(new THREE.BoxGeometry(1, 1, 1), v => { const t = v.y + 0.5; v.set(v.x * (0.42 + t * 0.26), 0.2 + t * 0.24, v.z * (0.34 + t * 0.18)); }, c('cyan', -0.15)), F(0.58, 0.03, 0.44, mix(brown, BLACK, 0.4), 0, 0.43, 0), buggyWheel(0.15, 0.08, red)().flat(6).map(part => again(part, 0.38, 0.15, 0)), [1, -1].map(k => [rod([0.36, 0.17, k * 0.1], [-0.55, 0.34, k * 0.2], 0.022, brown), CY(0.02, 0.02, 0.24, ink, -0.22, 0.12, k * 0.17)]), [[-0.2, 0.12, white], [0.02, 0.16, c('red', 0.2)], [0.21, 0.1, PETAL], [-0.1, -0.09, c('magenta', 0.3)], [0.13, -0.1, white]].map(([x, z, tone], i) => [billow(0.11, 0.8, LEAFY, SPRING, x, 0.48, z), daisy(0.1, 6, tone, tone === PETAL ? brown : yel, x, 0.6 + i % 2 * 0.03, z + 0.05, -0.8, 0, i)])],
+  bale: () => {                                                  // with the farm cat, out for the count
+    const fur = mix(orange, c('yellow', 0.2), 0.25), stripe = mix(orange, c('red', -0.4), 0.45);
+    return [haybale(0.84, 0.46, 0.6, 0, 0.23, 0), sculpt(new THREE.SphereGeometry(1, 20, 12), v => v.set(v.x * 0.23, v.y * 0.115, v.z * 0.17), v => mix(fur, stripe, clamp(Math.sin(v.x * 17) * 3, 0, 1) * clamp(v.y * 2 + 0.6, 0, 1)), 0, 0.55, 0), O(0.1, 0.085, 0.095, fur, 0.17, 0.58, 0.09), [1, -1].map(k => place(new THREE.ConeGeometry(0.035, 0.07, 4), stripe, 0.17 + k * 0.055, 0.665, 0.08, 0, 0, -k * 0.25)), O(0.045, 0.032, 0.03, white, 0.18, 0.56, 0.175), O(0.012, 0.009, 0.01, c('red', 0.3), 0.18, 0.575, 0.205), [1, -1].map(k => F(0.035, 0.009, 0.012, ink, 0.175 + k * 0.042, 0.597, 0.178, 0, 0, k * 0.3)), bend(0.035, 0.025, (p, t) => { const a = 2.7 - t * 2.2; p.set(Math.cos(a) * 0.23, 0.51, Math.sin(a) * 0.2); }, new V3(0, 1, 0), fur, stripe)];
+  },
+  pumpkin: () => [gourd(0.29, -0.08, -0.03), gourd(0.17, 0.3, 0.2, 1), [[-0.36, 0.26, 0.4], [0.1, 0.33, 2], [0.34, -0.2, 4]].map(([x, z, a]) => again(place(new THREE.OctahedronGeometry(1).scale(0.17, 0.025, 0.13), LEAFY), x, 0.06, z, 0.2, a, 0.15)), bend(0.018, 0.012, (p, t) => p.set(-0.05 + t * 0.4 + Math.sin(t * 8) * 0.06, 0.03, 0.3 - Math.sin(t * 5) * 0.09), new V3(0, 1, 0), LEAFY, SPRING)],
+  scarecrow: () => {
+    const shirt = c('red', -0.12), denim = c('blue', -0.2), sack = c('yellow', 0.45), hat = mix(brown, c('yellow', 0.1), 0.3), tuft = (x, y, z, turn) => [-0.5, -0.17, 0.17, 0.5].map((a, i) => place(new THREE.ConeGeometry(0.022, 0.2, 4), straw(0.35 + i * 0.2), x + Math.sin(turn + a) * -0.07, y + Math.cos(turn + a) * 0.07, z, 0, 0, turn + a));
+    return [CY(0.035, 0.045, 0.7, brown, 0, 0.35, 0), pill(0.34, 0.42, 0.24, shirt, 0, 0.7, 0), pill(0.36, 0.22, 0.26, denim, 0, 0.53, 0), F(0.16, 0.16, 0.02, denim, 0, 0.7, 0.125), F(0.07, 0.07, 0.015, yel, 0.03, 0.69, 0.14, 0, 0, 0.2), [1, -1].map(k => [F(0.035, 0.26, 0.02, denim, k * 0.1, 0.78, 0.118), rod([k * 0.12, 0.83, 0], [k * 0.5, 0.79, 0], 0.07, shirt), tuft(k * 0.5, 0.79, 0, -k * Math.PI / 2), tuft(k * 0.08, 0.42, 0, Math.PI)]), F(0.03, 0.3, 0.02, c('red', -0.4), 0.15, 0.76, 0.11),
+      O(0.17, 0.18, 0.165, sack, 0, 1.05, 0), [1, -1].map(k => [O(0.026, 0.03, 0.012, ink, k * 0.062, 1.08, 0.152), O(0.03, 0.02, 0.01, c('red', 0.35), k * 0.1, 1.02, 0.132)]), place(new THREE.ConeGeometry(0.025, 0.08, 6), orange, 0, 1.05, 0.19, Math.PI / 2), [-2, -1, 0, 1, 2].map(i => F(0.026, 0.012, 0.012, brown, i * 0.026, 0.985 + i * i * 0.005, 0.157, 0, 0, i * 0.3)), tuft(0, 0.9, 0.09, Math.PI),
+      sculpt(new THREE.CylinderGeometry(1, 1, 0.025, 24, 1), v => { const a = Math.atan2(v.z, v.x); v.set(v.x * 0.3, v.y + Math.sin(a * 2) * 0.03, v.z * 0.29); }, hat, 0, 1.17, 0), CO(0.17, 0.26, hat, 0.01, 1.3, 0, 0, 0, -0.1), CR(0.155, 0.165, 0.045, c('red', -0.3), 0, 1.2, 0), daisy(0.06, 6, PETAL, brown, 0.09, 1.21, 0.16),
+      // some crows cannot take a hint
+      O(0.1, 0.075, 0.065, ink, -0.36, 0.93, 0, 0, 0, 0.35), O(0.055, 0.052, 0.05, ink, -0.28, 1.01, 0), place(new THREE.ConeGeometry(0.02, 0.08, 5), orange, -0.21, 1.005, 0, 0, 0, -Math.PI / 2), O(0.012, 0.013, 0.012, white, -0.26, 1.025, 0.043), O(0.08, 0.015, 0.035, ink, -0.48, 0.89, 0, 0, 0, 0.4)];
+  },
   hydrant: () => [CY(0.17, 0.2, 0.55, red, 0, 0.28, 0), S(0.18, 0.14, 0.18, red, 0, 0.56, 0), CY(0.07, 0.07, 0.5, yel, 0, 0.36, 0, 0, 0, Math.PI / 2), CY(0.06, 0.06, 0.1, yel, 0, 0.7, 0)],
   bin: () => [CY(0.28, 0.23, 0.65, steel, 0, 0.33, 0), CY(0.31, 0.31, 0.08, grey, 0, 0.68, 0.0, 0.12), TO(0.07, 0.02, grey, 0, 0.75, 0), S(0.1, 0.05, 0.06, c('yellow', 0.2), 0.26, 0.6, 0.16, 0, 0, -0.5)],
   hotdog: () => [B(0.8, 0.42, 0.56, red, 0, 0.45, 0), wheel(0.16, -0.25, 0.3), CY(0.03, 0.03, 0.8, steel, 0, 1, 0), CO(0.55, 0.3, yel, 0, 1.42, 0), CY(0.1, 0.1, 0.4, c('yellow', -0.15), 0.05, 0.74, 0.12, 0, 0, Math.PI / 2), CY(0.06, 0.06, 0.5, c('red', -0.3), 0.05, 0.82, 0.12, 0, 0, Math.PI / 2)],
@@ -625,7 +1016,16 @@ const PROPS = {
   iceblock: () => [B(0.72, 0.62, 0.72, mix(white, c('cyan'), 0.55), 0, 0.31, 0), B(0.5, 0.12, 0.5, white, 0.05, 0.64, 0), S(0.17, 0.09, 0.05, orange, 0, 0.33, 0.35), CO(0.09, 0.14, orange, -0.2, 0.33, 0.35, 0, 0, -Math.PI / 2)],
   snowrock: () => rock(grey, white),
   fern: () => [0, 1, 2, 3, 4, 5, 6].map(i => S(0.36, 0.05, 0.1, i % 2 ? grn : leaf, Math.cos(i * 0.9) * 0.24, 0.3, -Math.sin(i * 0.9) * 0.24, 0, i * 0.9, 0.6)),
-  dinoegg: () => [TO(0.32, 0.1, brown, 0, 0.1, 0, Math.PI / 2), S(0.25, 0.34, 0.25, c('cyan', 0.5), 0, 0.42, 0), [[0.16, 0.55, 0.15], [-0.12, 0.4, 0.2], [0.05, 0.3, 0.23], [-0.1, 0.65, 0.12]].map(p => S(0.06, 0.06, 0.04, mag, ...p))],
+  dinoegg: () => {                                              // a speckled clutch in a nest of twigs, and one early riser
+    const shell = c('cyan', 0.55), spot = c('magenta', 0.05), baby = REX.hide;
+    const egg = (r, x, y, z, lean) => [sculpt(new THREE.SphereGeometry(1, 18, 14), v => v.set(v.x * r * (1 - v.y * 0.16), v.y * r * 1.36, v.z * r * (1 - v.y * 0.16)), v => mix(shell, WHITE, clamp(v.y, 0, 1) * 0.5), x, y, z, 0, 0, lean),
+      Array.from({ length: 11 }, (_, i) => { const h = 0.8 - i * 0.14, a = i * 2.4, w = Math.sqrt(1 - h * h) * (1 - h * 0.16); return again(O(r * (0.13 + i % 3 * 0.05), r * (0.13 + i % 3 * 0.05), r * 0.05, spot, 0, 0, 0, 0, a), x + (Math.sin(a) * w * Math.cos(lean) - h * 1.36 * Math.sin(lean)) * r, y + (h * 1.36 * Math.cos(lean) + Math.sin(a) * w * Math.sin(lean)) * r, z + Math.cos(a) * w * r); })];
+    return [Array.from({ length: 22 }, (_, i) => { const a = i * 2.4, r = 0.33 + (i % 3) * 0.035; return CY(0.022, 0.032, 0.34, i % 2 ? brown : c('yellow', -0.45), Math.cos(a) * r, 0.05 + (i % 4) * 0.045, Math.sin(a) * r, Math.PI / 2 + (i % 3 - 1) * 0.2, 0, a + (i % 2 - 0.5) * 0.5); }), O(0.32, 0.07, 0.32, c('yellow', -0.25), 0, 0.05, 0),
+      egg(0.215, -0.13, 0.36, -0.08, 0.16), egg(0.17, 0.05, 0.28, 0.2, -0.1),
+      // halfway out
+      sculpt(new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58), v => { const jag = v.y > 0.2 ? (Math.round(Math.atan2(v.z, v.x) / Math.PI * 10) % 2 ? 0.055 : -0.02) : 0; v.set(v.x * 0.19, v.y * 0.24 + jag, v.z * 0.19); }, shell, 0.2, 0.28, -0.04),
+      O(0.13, 0.125, 0.125, baby, 0.2, 0.44, -0.03), O(0.075, 0.05, 0.085, mix(baby, REX.belly, 0.5), 0.23, 0.41, 0.075), [1, -1].map(s => [O(0.036, 0.045, 0.025, white, 0.215 + s * 0.06, 0.49, 0.082), O(0.019, 0.028, 0.015, ink, 0.22 + s * 0.06, 0.49, 0.102), O(0.009, 0.007, 0.007, ink, 0.23 + s * 0.02, 0.43, 0.155)]), O(0.09, 0.05, 0.08, shell, 0.19, 0.565, -0.05, 0, 0, 0.2)];
+  },
   jungletree: () => [CY(0.14, 0.22, 0.9, brown, 0, 0.45, 0), S(0.56, 0.3, 0.56, leaf, 0, 1, 0), S(0.38, 0.26, 0.38, grn, 0.08, 1.3, 0), CY(0.02, 0.02, 0.6, grn, 0.38, 0.75, 0.3), CY(0.02, 0.02, 0.4, grn, -0.4, 0.8, 0.2)],
   mossrock: () => [rock(grey, null), S(0.28, 0.08, 0.26, grn, 0, 0.55, 0)],
   moonrock: () => rock(mix(grey, mag, 0.2), null),
@@ -633,11 +1033,25 @@ const PROPS = {
   flag: () => [CY(0.025, 0.025, 1.3, steel, -0.25, 0.65, 0), B(0.62, 0.4, 0.04, red, 0.08, 1.08, 0), S(0.1, 0.12, 0.04, white, 0.08, 1.08, 0.02), S(0.3, 0.08, 0.3, grey, -0.25, 0.02, 0)],
   crystal: () => [CO(0.16, 0.9, mag, 0, 0.45, 0), CO(0.12, 0.6, c('magenta', 0.35), 0.22, 0.28, 0.08, 0, 0, -0.4), CO(0.12, 0.55, c('cyan', 0.2), -0.2, 0.26, 0.05, 0, 0, 0.45)],
   // The big thing to find behind each finish line.
-  barn: () => [B(3, 2, 2, red, 0, 1, 0), B(1.75, 1.75, 2.02, red, 0, 1.95, 0, 0, 0, Math.PI / 4), [1, -1].map(s => B(2.3, 0.14, 2.3, c('red', -0.5), s * 0.85, 2.5, 0, 0, 0, -s * 0.72)), B(1, 1.3, 0.1, white, 0, 0.65, 1), B(0.8, 1.1, 0.12, c('red', -0.35), 0, 0.58, 1.01), CY(0.7, 0.7, 3, steel, 2.4, 1.5, 0), S(0.7, 0.5, 0.7, grey, 2.4, 3, 0)],
+  barn: farmBarn, windmill, millsails,
   skyscraper: () => [building(5, c('blue', -0.3), white), B(1.2, 1, 0.7, c('blue', -0.15), 0, 5.5, 0), CO(0.3, 1.6, steel, 0, 6.7, 0)],
   lighthouse: () => [0, 1, 2, 3, 4].map(i => CY(0.75 - i * 0.08, 0.83 - i * 0.08, 0.75, i % 2 ? white : red, 0, 0.38 + i * 0.75, 0)).concat([CY(0.6, 0.6, 0.1, ink, 0, 3.8, 0), CY(0.3, 0.3, 0.5, c('yellow', 0.4), 0, 4.1, 0), CO(0.48, 0.5, red, 0, 4.6, 0)]),
   igloo: () => [S(1.6, 1.4, 1.4, white, 0, 0, 0), [0.35, 0.75, 1.1].map(y => TO(Math.sqrt(1 - (y / 1.4) ** 2) * 1.5, 0.04, mix(white, c('cyan'), 0.5), 0, y, 0, Math.PI / 2)), CY(0.6, 0.6, 0.8, white, 0, 0.2, 1.4, Math.PI / 2), CY(0.42, 0.42, 0.84, ink, 0, 0.2, 1.42, Math.PI / 2)],
-  volcano: () => [CY(0.7, 2.4, 3, c('orange', -0.65), 0, 1.5, 0), CY(0.6, 0.6, 0.1, c('red', 0.1), 0, 3, 0), [0.2, 1.4, 2.5, 4.4].map(a => B(0.25, 1.5, 0.15, c('red', 0.1), Math.sin(a) * 1.12, 2.4, Math.cos(a) * 1.12, -0.5 * Math.cos(a), 0, 0.5 * Math.sin(a))), S(0.5, 0.4, 0.5, grey, 0.2, 3.6, 0), S(0.7, 0.5, 0.6, steel, 0.5, 4.2, 0)],
+  volcano: () => {
+    const ash = mix(brown, BLACK, 0.5), clay = c('orange', -0.6), moss = c('green', -0.42), char = mix(ink, brown, 0.35), rough = (a, t) => Math.sin(a * 13 + t * 21) * 0.5 + Math.sin(a * 5 - t * 13) * 0.5;
+    return [
+      // the mountain: steep at the lip and spreading at the foot, gullied where the lava runs
+      sculpt(new THREE.CylinderGeometry(1, 1, 1, 64, 26, true), v => { const t = 0.5 - v.y, a = Math.atan2(v.x, v.z), [x, y, z] = crag(a, t); v.set(x, y, z); }, v => {
+        const t = 0.5 - v.y, a = Math.atan2(v.x, v.z), n = rough(a, t), band = Math.sin(t * 30 + Math.sin(a * 3) * 1.4);
+        const rock = mix(mix(char, clay, clamp(t * 1.7 + n * 0.18, 0, 1)), ash, clamp(band * 0.6 - 0.1, 0, 1) * 0.55), scorch = Math.max(...LAVA.map((_, i) => Math.exp(-(((turnTo(a, vein(i, t))) / (0.2 + t * 0.03)) ** 2))));
+        return mix(mix(rock, moss, clamp((t - 0.74) * 5 + n * 0.5, 0, 1)), char, scorch * (1 - t * 0.55) * 0.85);
+      }),
+      // down inside the crater
+      sculpt(new THREE.CylinderGeometry(1, 1, 1, 64, 5, true), v => { const t = v.y + 0.5, a = Math.atan2(v.x, v.z), [x, y, z] = crag(-a, 0), k = 1 - t * 0.35; v.set(x * k, y - t * 0.45, z * k); }, v => mix(char, c('red', -0.3), clamp(v.y + 0.5, 0, 1))),
+      // boulders and ferns about its foot
+      Array.from({ length: 11 }, (_, i) => { const a = i * 2.4 + 0.5, d = 1.93 + (i % 3) * 0.1, q = 0.13 + (i * 7 % 5) * 0.035; return [R(q, i % 2 ? ash : clay, Math.sin(a) * d, q * 0.45, Math.cos(a) * d), O(q * 0.75, q * 0.3, q * 0.75, moss, Math.sin(a) * d, q * 1.2, Math.cos(a) * d)]; }),
+      [0.35, 1.25, 2.6, 3.9, 5.1, 5.8].flatMap(a => [-1, -0.5, 0, 0.5, 1].map(f => again(Q(0.06, 0.42 - Math.abs(f) * 0.07, c('green', -0.45), c('green', 0.05), 0, 0, 0, 0.75), Math.sin(a) * 1.92, 0.04, Math.cos(a) * 1.92, 0, a + f * 0.9)))];
+  },
   rocket: () => [CY(0.6, 0.7, 2.6, white, 0, 1.9, 0), CO(0.6, 1.1, red, 0, 3.75, 0), CY(0.28, 0.28, 0.1, glass, 0, 2.5, 0.6, Math.PI / 2), TO(0.28, 0.06, blu, 0, 2.5, 0.65), [0, 1, 2, 3].map(i => B(0.8, 0.9, 0.12, red, Math.cos(i * 1.57) * 0.8, 0.75, Math.sin(i * 1.57) * 0.8, 0, -i * 1.57)), CY(0.4, 0.55, 0.4, ink, 0, 0.45, 0)],
   coop: () => [B(1.9, 1.1, 1.3, c('yellow', 0.05), 0, 0.85, 0), [1, -1].map(s => B(1.4, 0.12, 1.6, c('red', -0.2), s * 0.52, 1.72, 0, 0, 0, -s * 0.6)), B(0.95, 0.95, 1.28, c('yellow', 0.05), 0, 1.4, 0, 0, 0, Math.PI / 4), CY(0.32, 0.32, 0.06, ink, 0, 0.9, 0.64, Math.PI / 2), B(0.64, 0.45, 0.06, ink, 0, 0.66, 0.64), B(0.6, 0.06, 1, brown, 0, 0.2, 1.05, 0.42), [0.8, -0.8].flatMap(x => [0.5, -0.5].map(z => B(0.14, 0.5, 0.14, brown, x, 0.2, z))), S(0.13, 0.17, 0.08, white, 0, 1.5, 0.66)],
   chick: () => [O(0.2, 0.18, 0.21, yel, 0, 0.22, 0), O(0.15, 0.15, 0.145, c('yellow', 0.15), 0, 0.45, 0.04), CO(0.042, 0.1, orange, 0, 0.44, 0.21, Math.PI / 2), [1, -1].map(s => [O(0.028, 0.036, 0.028, ink, s * 0.075, 0.485, 0.155), O(0.01, 0.012, 0.01, WHITE, s * 0.078, 0.5, 0.18), again(Q(0.075, 0.2, c('yellow', 0.1), c('yellow', 0.4), 0, 0, 0, -1.9), s * 0.19, 0.28, 0.08, 0, s * 0.25, s * 0.5)]),
@@ -720,26 +1134,62 @@ const PROPS = {
     ]);
   },
   van: () => [B(1.75, 1.25, 0.95, c('orange', -0.6), -0.25, 0.95, 0), B(0.6, 0.85, 0.9, c('orange', -0.6), 0.88, 0.72, 0), B(0.3, 0.4, 0.94, glass, 0.98, 0.92, 0), B(0.06, 0.36, 0.74, glass, 1.17, 0.95, 0), B(1.77, 0.12, 0.97, yel, -0.25, 1.1, 0), B(0.5, 0.36, 0.98, c('yellow', 0.3), -0.35, 0.72, 0), B(0.06, 0.12, 0.6, yel, 1.19, 0.5, 0), wheels(0.25, 0.68, 0.42)],
-  calihen: () => [B(0.6, 0.46, 0.66, c('yellow', 0.55), 0, 0.5, 0), [-0.12, 0, 0.12].map((x, i) => B(0.11, 0.34, 0.14, i === 1 ? c('yellow', 0.55) : c('magenta', 0.3), x, 0.78, -0.36, -0.45)), [1, -1].flatMap(s => [B(0.1, 0.3, 0.44, c('magenta', 0.3), s * 0.33, 0.52, -0.03), B(0.07, 0.22, 0.07, orange, s * 0.14, 0.14, 0), B(0.19, 0.05, 0.21, orange, s * 0.14, 0.03, 0.05), B(0.19, 0.13, 0.07, ink, s * 0.11, 1, 0.42), S(0.045, 0.02, 0.02, white, s * 0.13, 1.03, 0.46)]),
-    B(0.38, 0.46, 0.34, c('yellow', 0.55), 0, 0.9, 0.24), B(0.15, 0.1, 0.2, orange, 0, 0.87, 0.49), B(0.07, 0.14, 0.2, red, 0, 1.18, 0.22), [0, 1, 2, 3, 4].map(i => S(0.06, 0.06, 0.03, c('red', 0.2), 0.2 + Math.cos(i * 1.257) * 0.07, 1.14 + Math.sin(i * 1.257) * 0.07, 0.36)), S(0.04, 0.04, 0.04, yel, 0.2, 1.14, 0.38), [0, 1, 2, 3, 4, 5, 6, 7].map(i => S(0.08, 0.07, 0.08, i % 2 ? c('red', 0.2) : white, Math.cos(i * 0.785) * 0.24, 0.72, 0.22 + Math.sin(i * 0.785) * 0.21))],
+  calihen: () => calihenParts(),
   magazine: () => [[1, -1].map(s => [B(0.3, 0.42, 0.025, c('red', 0.05), s * 0.14, 0, 0, 0, s * 0.3), B(0.28, 0.39, 0.025, white, s * 0.137, 0, 0.018, 0, s * 0.3), [0.1, 0, -0.1].map(y => B(0.2, 0.025, 0.015, grey, s * 0.135, y, 0.036, 0, s * 0.3))]), S(0.08, 0.1, 0.02, yel, -0.15, 0.02, -0.035), B(0.2, 0.05, 0.02, white, -0.15, 0.15, -0.035)],
   cowsign: () => [CY(0.04, 0.05, 1.1, white, 0, 0.55, 0), B(0.62, 0.62, 0.06, ink, 0, 1.2, 0, 0, 0, Math.PI / 4), B(0.55, 0.55, 0.08, yel, 0, 1.2, 0, 0, 0, Math.PI / 4), B(0.34, 0.17, 0.04, ink, -0.03, 1.2, 0.05), B(0.13, 0.13, 0.04, ink, 0.19, 1.27, 0.05), [-0.16, -0.06, 0.02, 0.1].map(x => B(0.04, 0.13, 0.04, ink, x, 1.07, 0.05)), [0.14, 0.25].map(x => CO(0.025, 0.1, ink, x, 1.37, 0.05))],
   gullsign: () => [CY(0.04, 0.05, 1.15, brown, 0, 0.58, 0), B(0.66, 0.66, 0.06, red, 0, 1.22, 0, 0, 0, Math.PI / 4), B(0.54, 0.54, 0.08, yel, 0, 1.22, 0, 0, 0, Math.PI / 4), S(0.17, 0.09, 0.04, white, -0.02, 1.19, 0.05), S(0.09, 0.09, 0.04, white, 0.12, 1.27, 0.05), CO(0.04, 0.14, orange, 0.23, 1.26, 0.05, 0, 0, -Math.PI / 2), B(0.24, 0.06, 0.04, ink, -0.08, 1.29, 0.06, 0, 0, 0.55), B(0.22, 0.05, 0.04, ink, -0.1, 1.13, 0.06, 0, 0, -0.3)],
-  gull: () => [S(0.42, 0.23, 0.24, white, 0, 0, 0), S(0.32, 0.13, 0.22, steel, -0.06, 0.13, 0), B(0.28, 0.05, 0.24, white, -0.44, 0.04, 0, 0, 0, 0.14), B(0.09, 0.055, 0.23, ink, -0.54, 0.055, 0, 0, 0, 0.14), S(0.19, 0.17, 0.17, white, 0.44, 0.15, 0), CO(0.065, 0.28, yel, 0.69, 0.13, 0, 0, 0, -Math.PI / 2), S(0.028, 0.028, 0.028, red, 0.72, 0.1, 0), [1, -1].flatMap(z => [S(0.036, 0.04, 0.03, ink, 0.5, 0.2, z * 0.135), B(0.11, 0.026, 0.03, ink, 0.5, 0.25, z * 0.145, 0, 0, -0.35), B(0.18, 0.04, 0.07, orange, -0.22, -0.19, z * 0.08, 0, 0, 0.28)])],
-  gullfry: () => PROPS.gull().concat([B(0.055, 0.055, 0.4, yel, 0.72, 0.11, 0, 0.14)]),
-  gullwingR: () => [B(0.28, 0.045, 0.42, steel, -0.02, 0, 0.21), B(0.1, 0.05, 0.42, white, 0.09, 0.005, 0.21), B(0.22, 0.04, 0.36, ink, -0.06, -0.03, 0.56, 0.22)],
-  gullwingL: () => [B(0.28, 0.045, 0.42, steel, -0.02, 0, -0.21), B(0.1, 0.05, 0.42, white, 0.09, 0.005, -0.21), B(0.22, 0.04, 0.36, ink, -0.06, -0.03, -0.56, -0.22)],
+  gull: () => {
+    const beak = c('yellow', -0.02), web = c('orange', 0.05);
+    return [spine([[-0.42, 0.06, 0.03, 0.07], [-0.27, 0.03, 0.13, 0.145], [-0.02, 0, 0.215, 0.215], [0.2, 0.05, 0.19, 0.185], [0.36, 0.16, 0.14, 0.14]], (t, up) => mix(white, steel, THREE.MathUtils.smoothstep(up, 0.45, 0.8) * (t < 0.72 ? 0.75 : 0)), 18),
+      [-0.5, -0.25, 0, 0.25, 0.5].map((f, i) => again(Q(0.075, 0.3 - Math.abs(f) * 0.08, white, i % 2 ? white : mix(white, steel, 0.4), 0, 0, 0, Math.PI / 2), -0.34, 0.06 - Math.abs(f) * 0.02, 0, 0, f - Math.PI / 2)),
+      // a big round head, a hooked beak wide open, and a hard stare
+      O(0.195, 0.185, 0.185, white, 0.44, 0.23, 0), bend(0.075, 0.018, (p, t) => p.set(0.58 + t * 0.31, 0.235 - t ** 4 * 0.085 + Math.sin(t * Math.PI) * 0.012, 0), new V3(0, 0, 1), beak, c('orange', 0.05)),
+      bend(0.05, 0.014, (p, t) => p.set(0.56 + t * 0.24, 0.17 - t * 0.13, 0), new V3(0, 0, 1), beak, beak), O(0.09, 0.02, 0.035, c('red', 0.1), 0.63, 0.17, 0, 0, 0, -0.25), O(0.026, 0.022, 0.03, red, 0.76, 0.055, 0),
+      [1, -1].map(z => [dinoEye(0.51, 0.285, z * 0.14, 0.062, c('yellow', 0.05)), O(0.075, 0.02, 0.032, mix(steel, ink, 0.4), 0.52, 0.348, z * 0.145, 0, 0, -0.38),
+        // webbed feet, paddling the air
+        bend(0.024, 0.018, (p, t) => p.set(-0.12 - t * 0.13, -0.16 - t * 0.15, z * (0.085 + t * 0.03)), new V3(0, 0, 1), web, web), [-0.45, 0, 0.45].map(a => again(O(0.016, 0.016, 0.075, web, 0, 0, 0.065), -0.26, -0.32, z * 0.115, 0.5, Math.PI / 2 + a)), again(O(0.055, 0.009, 0.06, c('orange', 0.25), 0, 0, 0.06), -0.26, -0.32, z * 0.115, 0.5, Math.PI / 2)])];
+  },
+  gullfry: () => PROPS.gull().concat([B(0.06, 0.06, 0.42, yel, 0.73, 0.15, 0, 0.14, 0.2), B(0.05, 0.05, 0.3, c('yellow', 0.25), 0.69, 0.13, 0.03, -0.1, -0.35)]),
+  gullwingR: gullWing(1, 0, WRIST + 0.02), gullwingL: gullWing(-1, 0, WRIST + 0.02), gullhandR: gullWing(1, WRIST, 1), gullhandL: gullWing(-1, WRIST, 1),
   yetisign: () => [CY(0.04, 0.05, 1.15, brown, 0, 0.58, 0), B(0.66, 0.66, 0.06, ink, 0, 1.22, 0, 0, 0, Math.PI / 4), B(0.55, 0.55, 0.08, yel, 0, 1.22, 0, 0, 0, Math.PI / 4), S(0.14, 0.19, 0.04, blu, 0, 1.15, 0.05), [-0.12, -0.04, 0.04, 0.12].map((x, i) => S(0.042, 0.052, 0.04, blu, x, 1.37 - Math.abs(i - 1.5) * 0.025, 0.05))],
-  yeti: () => { const fur = white, shade = mix(white, c('cyan'), 0.32), skin = mix(c('blue', -0.2), c('cyan', -0.1), 0.4); return [
-    S(0.62, 0.72, 0.7, fur, 0.08, 1.38, 0), S(0.48, 0.38, 0.56, fur, -0.04, 0.88, 0), S(0.46, 0.48, 0.54, shade, -0.26, 1.54, 0),
-    [1, -1].flatMap(s => [S(0.36, 0.34, 0.34, shade, 0.16, 1.72, s * 0.48), CO(0.075, 0.3, mix(c('blue'), white, 0.45), 0.42, 2.28, s * 0.28, s * 0.55), S(0.065, 0.065, 0.06, yel, 0.77, 2.02, s * 0.13), S(0.032, 0.032, 0.032, red, 0.82, 2.02, s * 0.13), CO(0.04, 0.12, white, 0.81, 1.88, s * 0.09, Math.PI), CO(0.036, 0.1, white, 0.81, 1.76, s * 0.065)]),
-    S(0.4, 0.42, 0.42, fur, 0.46, 1.98, 0), CO(0.24, 0.38, fur, 0.38, 2.38, 0, 0, 0, 0.25),
-    B(0.28, 0.38, 0.42, skin, 0.64, 1.95, 0), B(0.24, 0.11, 0.48, fur, 0.72, 2.12, 0, 0, 0, -0.22), B(0.14, 0.19, 0.3, ink, 0.75, 1.82, 0)]; },
-  yetiArm: () => { const fur = white, shade = mix(white, c('cyan'), 0.32), skin = mix(c('blue', -0.2), c('cyan', -0.1), 0.4); return [
-    B(0.32, 0.58, 0.3, shade, 0.06, -0.22, 0, 0, 0, 0.25), B(0.3, 0.52, 0.28, fur, 0.26, -0.62, 0, 0, 0, 0.55),
-    S(0.22, 0.21, 0.22, skin, 0.46, -0.84, 0), [-0.09, 0, 0.09].map(z => CO(0.035, 0.14, white, 0.62, -0.9, z, 0, 0, -1.1))]; },
-  yetiLeg: () => { const fur = white, skin = mix(c('blue', -0.2), c('cyan', -0.1), 0.4); return [
-    B(0.36, 0.62, 0.34, fur, 0, -0.32, 0), B(0.58, 0.18, 0.34, skin, 0.14, -0.72, 0), [-0.1, 0, 0.1].map(z => S(0.06, 0.06, 0.055, skin, 0.45, -0.74, z))]; },
+  // The yeti: a shaggy puppet of a thing, all belly and teeth. Faces +x; jaw, brows, arms and legs are hung on in makeYeti.
+  yeti: () => {
+    const { fur, shade, tip, skin, deep } = YETI, body = d => { const low = Math.max(0, -d.y), r = 0.6 + low * 0.12 - Math.max(0, d.y) * 0.13; return [d.x * r * 0.95 + 0.02, 1.24 + d.y * 0.72, d.z * r * 1.08]; }, d = new V3();
+    const tuft = (x, y, z, a, w, l, flare) => again(lock(w, l, shade, tip, 0, 0, 0, Math.PI - flare), x, y, z, 0, a);
+    return [
+      sculpt(new THREE.SphereGeometry(1, 30, 22), v => v.set(...body(v)), v => mix(fur, shade, clamp(-v.y * 0.7, 0, 1))),
+      // the coat, hanging in shaggy tiers
+      [[-0.66, 15, 0.36], [-0.38, 18, 0.38], [-0.08, 19, 0.38], [0.2, 19, 0.36], [0.47, 17, 0.34], [0.74, 13, 0.32]].flatMap(([h, n, l], row) => Array.from({ length: n }, (_, i) => { const a = (i + row % 2 / 2) / n * Math.PI * 2, w = Math.sqrt(1 - h * h), [x, y, z] = body(d.set(Math.sin(a) * w, h, Math.cos(a) * w)); return tuft(x, y + 0.06, z, a, 0.125, l * (1 + (i * 7 % 5) * 0.06), 0.42 + h * 0.5); })),
+      // the head, set straight on the shoulders, with a wild topknot
+      sculpt(new THREE.SphereGeometry(1, 26, 20), v => v.set(0.2 + v.x * 0.4, 2.02 + v.y * 0.47, v.z * 0.45 * (1 - Math.max(0, v.y) * 0.2)), fur),
+      [-0.9, -0.55, -0.2, 0.2, 0.55, 0.9].map((a, i) => again(lock(0.085, 0.36 - Math.abs(a) * 0.12, fur, tip, 0, 0, 0, 0, Math.PI / 2), 0.2 - (i % 2) * 0.09, 2.4 - Math.abs(a) * 0.09, a * 0.2, a * 0.75, 0, 0.35)),
+      [[-0.3, 9, 0.4], [0.1, 9, 0.36], [0.45, 8, 0.32], [0.76, 6, 0.27]].flatMap(([h, n, l], row) => Array.from({ length: n }, (_, i) => { const a = Math.PI * 1.5 + ((i + 0.5) / n - 0.5) * 3.7, w = Math.sqrt(1 - h * h); return tuft(0.2 + Math.sin(a) * 0.39 * w, 2.05 + h * 0.46, Math.cos(a) * 0.43 * w, a, 0.12, l * (1 + (i % 3) * 0.08), 0.3 + h * 0.75); })),
+      // the face: blue and rubbery, ringed with fur
+      snoutOf(0.19, () => [0.35, 0.335], v => mix(skin, deep, clamp(v.y * -0.5 + Math.abs(v.z) * 0.35, 0, 0.6)), 0.47, 2, 0),
+      Array.from({ length: 17 }, (_, i) => { const a = (i - 8) * 0.31; return again(lock(0.1, 0.23 + (i % 3) * 0.035, fur, tip, 0, 0, 0, 0, Math.PI / 2), 0.52 - Math.abs(a) * 0.03, 2.01 + Math.cos(a) * 0.29, Math.sin(a) * 0.3, a, 0, -0.18); }),
+      [1, -1].map(k => [O(0.075, 0.125, 0.12, WHITE, 0.635, 2.12, k * 0.135), O(0.028, 0.055, 0.052, ink, 0.698, 2.11, k * 0.12), O(0.012, 0.018, 0.018, WHITE, 0.722, 2.135, k * 0.12 + 0.02), O(0.055, 0.06, 0.085, mix(skin, c('magenta', 0.3), 0.3), 0.62, 1.95, k * 0.245),
+        // stubby horns
+        bend(0.075, 0.015, (p, t) => p.set(0.2 + t * 0.06, 2.3 + t * 0.26, k * (0.33 + Math.sin(t * 1.7) * 0.13)), new V3(1, 0, 0), mix(deep, grey, 0.4), bone)]),
+      O(0.085, 0.065, 0.1, deep, 0.68, 1.985, 0), [1, -1].map(k => O(0.012, 0.018, 0.02, ink, 0.752, 1.968, k * 0.04)),
+      // the roof of a very big mouth
+      O(0.09, 0.125, 0.245, mix(ink, c('red', -0.6), 0.45), 0.585, 1.8, 0), O(0.055, 0.04, 0.27, skin, 0.655, 1.895, 0), [-0.17, -0.085, 0, 0.085, 0.17].map((z, i) => O(0.024, 0.045 + (i % 2) * 0.01, 0.036, bone, 0.675 - Math.abs(z) * 0.2, 1.845, z)),
+    ]; },
+  yetiJaw: () => { const { fur, shade, tip, skin, deep } = YETI; return [   // hung from its hinge
+    snoutOf(0.2, () => [0.075, 0.29], v => mix(skin, deep, clamp(-v.y * 0.5, 0, 1)), 0.2, -0.1, 0), O(0.14, 0.03, 0.17, c('red', 0.15), 0.24, -0.03, 0),
+    [[-0.2, 0.13], [-0.12, 0.07], [-0.045, 0.085], [0.04, 0.06], [0.115, 0.08], [0.2, 0.145]].map(([z, h], i) => CO(0.036, h * 1.3, bone, 0.365 - Math.abs(z) * 0.32, h * 0.6 - 0.05, z, (i % 2 ? 0.12 : -0.1), 0, 0.05)),
+    [-0.24, -0.12, 0, 0.12, 0.24].flatMap((z, i) => [0, 1].map(k => again(lock(0.1, 0.32 - Math.abs(z) * 0.45 - k * 0.06, k ? fur : shade, tip, 0, 0, 0, Math.PI - 0.3 - k * 0.2, 0), 0.24 + k * 0.08 - Math.abs(z) * 0.2, -0.13, z + k * 0.05 - 0.025, 0, Math.PI / 2 - z * 1.6)))]; },
+  yetiBrow: () => [1, -1].map(k => [0, 1, 2].map(i => again(Q(0.055, 0.2, YETI.shade, YETI.tip, 0, 0, 0, 0, Math.PI / 2), 0.02, 0, k * (0.035 + i * 0.055), k * (1.05 + i * 0.12), 0, 0))),
+  yetiArm: () => { const { fur, shade, tip, skin, deep } = YETI, at = t => [0.02 + t * 0.32 + t * t * 0.08, 0.04 - t * 0.72, 0]; return [
+    O(0.23, 0.23, 0.22, fur, 0, 0, 0), bend(0.185, 0.155, (p, t) => p.set(...at(t)), new V3(0, 0, 1), fur, shade),
+    [[0.2, 6, 0.07, 0.95], [0.1, 9, 0.17, 0.48]].flatMap(([y, n, w, flare]) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return again(lock(0.11, 0.27, fur, tip, 0, 0, 0, Math.PI - flare), Math.sin(a) * w, y, Math.cos(a) * w, 0, a); })),
+    [0.12, 0.34, 0.56, 0.78, 0.98].flatMap((t, row) => Array.from({ length: 9 }, (_, i) => { const a = (i + row % 2 / 2) / 9 * Math.PI * 2, [x, y] = at(t); return again(again(lock(0.095, 0.27, shade, tip, 0, 0, 0, Math.PI - 0.35), Math.sin(a) * 0.15, 0, Math.cos(a) * 0.15, 0, a), x, y, 0, 0, 0, 0.42); })),
+    // great rubber mitts
+    O(0.17, 0.18, 0.18, skin, 0.46, -0.84, 0), [-0.115, 0, 0.115].map(z => [O(0.065, 0.13, 0.062, skin, 0.54, -0.98, z, 0, 0, 0.35), CO(0.035, 0.1, bone, 0.595, -1.12, z, 0, 0, Math.PI + 0.35)]), O(0.07, 0.1, 0.06, skin, 0.36, -0.93, 0.0, 0, 0, -0.5), O(0.09, 0.1, 0.03, deep, 0.4, -0.84, 0.16), O(0.09, 0.1, 0.03, deep, 0.4, -0.84, -0.16)]; },
+  yetiLeg: () => { const { fur, shade, tip, skin, deep } = YETI; return [
+    bend(0.25, 0.2, (p, t) => p.set(Math.sin(t * Math.PI) * 0.03, 0.05 - t * 0.6, 0), new V3(0, 0, 1), fur, shade),
+    [-0.12, -0.36].flatMap((y, row) => Array.from({ length: 10 }, (_, i) => { const a = (i + row / 2) / 10 * Math.PI * 2; return again(lock(0.11, 0.3, shade, tip, 0, 0, 0, Math.PI - 0.32), Math.sin(a) * 0.2, y, Math.cos(a) * 0.2, 0, a); })),
+    // big flat feet
+    snoutOf(0.31, x => [0.1 - x * 0.025, 0.19 + x * 0.035], v => mix(skin, deep, clamp(-v.y * 0.6, 0, 1)), 0.14, -0.735, 0), [-0.15, 0, 0.15].map(z => [O(0.09, 0.075, 0.072, skin, 0.44 - Math.abs(z) * 0.3, -0.745, z), CO(0.03, 0.09, bone, 0.55 - Math.abs(z) * 0.3, -0.76, z, 0, 0, -Math.PI / 2)])]; },
   mammoth: () => { const coat = mix(brown, c('orange', -0.72), 0.45), shag = c('orange', -0.78), tuft = mix(brown, c('yellow', -0.22), 0.3), ivory = mix(white, c('yellow', 0.45), 0.35); return [
     // Shaggy barrel torso, tall woolly shoulder hump, sloped rump & hanging fur skirt
     S(0.95, 0.72, 0.66, coat, -0.1, 1.28, 0), S(0.62, 0.56, 0.56, coat, 0.34, 1.72, 0), S(0.46, 0.32, 0.44, tuft, 0.36, 1.98, 0), S(0.26, 0.09, 0.26, white, 0.34, 2.22, 0),
@@ -792,24 +1242,25 @@ const PROPS = {
   sledflame: () => [CO(0.32, 1.45, orange, -0.72, 0, 0, 0, 0, Math.PI / 2), CO(0.2, 0.95, yel, -0.48, 0, 0, 0, 0, Math.PI / 2), [0.42, -0.42].map(z => CO(0.16, 0.85, orange, -0.3, -0.12, z, 0, 0, Math.PI / 2))],
   buttflame: () => [CO(0.28, 1.45, red, 0, 0, 0.72, Math.PI / 2), CO(0.21, 1.1, orange, 0, 0, 0.55, Math.PI / 2), CO(0.13, 0.75, yel, 0, 0, 0.37, Math.PI / 2)],
   pterosign: () => [CY(0.045, 0.06, 1.2, brown, 0, 0.6, 0), B(0.68, 0.68, 0.06, ink, 0, 1.24, 0, 0, 0, Math.PI / 4), B(0.56, 0.56, 0.08, yel, 0, 1.24, 0, 0, 0, Math.PI / 4), B(0.46, 0.08, 0.04, red, 0, 1.27, 0.05, 0, 0, 0.2), B(0.46, 0.08, 0.04, red, 0, 1.21, 0.05, 0, 0, -0.25), CO(0.06, 0.22, ink, 0.18, 1.26, 0.06, 0, 0, -Math.PI / 2), CO(0.05, 0.2, ink, -0.12, 1.33, 0.06, 0, 0, 1.2)],
-  ptero: () => { const hide = mix(c('orange', -0.15), c('red', -0.15), 0.45), mem = c('yellow', -0.1), beak = c('yellow', 0.25); return [
-    S(0.56, 0.26, 0.3, hide, -0.05, 0.04, 0), S(0.44, 0.16, 0.24, mem, -0.02, -0.1, 0), CO(0.14, 0.46, hide, -0.68, 0.04, 0, 0, 0, Math.PI / 2),
-    CY(0.13, 0.16, 0.44, hide, 0.56, 0.16, 0, 0, 0, -1.15), S(0.24, 0.19, 0.2, hide, 0.82, 0.26, 0),
-    CO(0.14, 0.88, red, 0.42, 0.46, 0, 0, 0, 1.22), CO(0.11, 0.84, beak, 1.38, 0.22, 0, 0, 0, -Math.PI / 2), CO(0.075, 0.66, orange, 1.28, 0.11, 0, 0, 0, -1.78),
-    [1, -1].flatMap(z => [S(0.05, 0.05, 0.04, yel, 0.88, 0.31, z * 0.17), S(0.026, 0.032, 0.03, ink, 0.91, 0.31, z * 0.195), CY(0.055, 0.04, 0.48, hide, -0.58, -0.16, z * 0.14, 0, 0, 1.15), B(0.16, 0.05, 0.12, beak, -0.8, -0.26, z * 0.14)])]; },
-  pteroWingR: () => { const hide = mix(c('orange', -0.15), c('red', -0.15), 0.45), mem = c('yellow', -0.1); return [
-    B(0.32, 0.07, 0.92, hide, 0.14, 0, 0.46), B(0.62, 0.04, 0.86, mem, -0.16, -0.02, 0.44),
-    B(0.36, 0.045, 0.86, hide, -0.04, -0.05, 1.18, 0.22), CO(0.045, 0.18, white, 0.34, 0.02, 0.88, 0, 0, -Math.PI / 2)]; },
-  pteroWingL: () => { const hide = mix(c('orange', -0.15), c('red', -0.15), 0.45), mem = c('yellow', -0.1); return [
-    B(0.32, 0.07, 0.92, hide, 0.14, 0, -0.46), B(0.62, 0.04, 0.86, mem, -0.16, -0.02, -0.44),
-    B(0.36, 0.045, 0.86, hide, -0.04, -0.05, -1.18, -0.22), CO(0.045, 0.18, white, 0.34, 0.02, -0.88, 0, 0, -Math.PI / 2)]; },
+  ptero: () => {
+    const hide = pteroHide(), dark = mix(hide, ink, 0.45), belly = c('yellow', 0.3), beak = c('yellow', 0.2), coat = (t, up) => mix(mix(hide, belly, THREE.MathUtils.smoothstep(-up, 0.1, 0.7)), dark, clamp(up - 0.55, 0, 1) + (up > 0.1 ? clamp(Math.sin(t * 58) * 2 - 1.2, 0, 1) * 0.45 : 0));
+    return [spine([[-0.98, 0.06, 0.012, 0.012], [-0.72, 0.04, 0.07, 0.075], [-0.4, 0.02, 0.17, 0.19], [-0.02, 0.03, 0.235, 0.26], [0.3, 0.07, 0.19, 0.21], [0.54, 0.18, 0.115, 0.115], [0.74, 0.28, 0.12, 0.12]], coat, 34),
+      O(0.21, 0.165, 0.15, hide, 0.84, 0.3, 0),
+      // a long beak, a little open, and a great swept-back crest
+      bend(0.115, 0.012, (p, t) => p.set(0.92 + t * 0.88, 0.32 - t * 0.07 + Math.sin(t * Math.PI) * 0.03, 0), new V3(0, 0, 1), beak, c('orange', -0.1)), bend(0.08, 0.01, (p, t) => p.set(0.9 + t * 0.76, 0.225 - t * 0.13, 0), new V3(0, 0, 1), orange, c('orange', -0.3)), O(0.2, 0.025, 0.045, c('red', 0.2), 1.08, 0.235, 0, 0, 0, -0.14),
+      sculpt(new THREE.SphereGeometry(1, 16, 12), v => { const t = (1 - v.x) / 2; v.set(0.86 - t * 0.86, 0.4 + t * 0.34 - t * t * 0.08 + v.y * 0.15 * (1 - t * 0.45), v.z * 0.045); }, v => mix(red, c('yellow', 0.1), clamp(-v.x * 1.1, 0, 1))),
+      [1, -1].map(s => [dinoEye(0.9, 0.365, s * 0.125, 0.06, gold), O(0.085, 0.024, 0.04, dark, 0.91, 0.43, s * 0.125, 0, 0, -0.3), O(0.03, 0.012, 0.01, ink, 1.12, 0.38, s * 0.07),
+        bend(0.06, 0.03, (p, t) => p.set(-0.42 - t * 0.44, -0.08 - t * 0.12, s * (0.12 + t * 0.03)), new V3(0, 0, 1), hide, dark), [-0.035, 0, 0.035].map(z => CO(0.018, 0.12, bone, -0.9, -0.225, s * 0.15 + z, 0, 0, Math.PI / 2 + 0.4))])];
+  },
+  pteroWingR: () => pteroWing(1),
+  pteroWingL: () => pteroWing(-1),
   signal: () => [CY(0.04, 0.05, 1.3, white, 0, 0.65, 0), B(0.6, 0.12, 0.04, white, 0, 1.15, 0.03, 0, 0, 0.7), B(0.6, 0.12, 0.04, red, 0, 1.15, 0.05, 0, 0, -0.7), B(0.62, 0.26, 0.1, ink, 0, 0.8, 0.02)],
 };
 
 // ---- Worlds ------------------------------------------------------------------------------------
 const WORLDS = [
   { name: "Old MacCluck's Farm", hint: 'Hear a rumble? Let the bulls go first!', stampede: true, steam: true, ground: [c('green', -0.18), c('green', -0.26)], road: mix(c('orange', -0.5), c('yellow', -0.5), 0.5), dash: c('yellow', -0.3), water: c('blue', -0.15), sky: c('cyan', 0.3), fleck: c('yellow', 0.3),
-    block: ['bale', 'tree', 'apple', 'pumpkin', 'scarecrow'], outer: ['tree', 'apple', 'tree', 'bale'], cars: ['tractor', 'pickup', 'hay'], ride: 'log', pad: 'lily', landmark: 'barn', train: red, air: { color: c('yellow', 0.5), vy: 0.15, size: 0.09 }, root: 262, tempo: 0.19 },
+    block: ['bale', 'tree', 'apple', 'pumpkin', 'scarecrow', 'barrow', 'milkcans', 'sunflowers'], outer: ['tree', 'apple', 'tree', 'bale'], cars: ['tractor', 'pickup', 'hay'], ride: 'log', pad: 'lily', landmark: 'barn', beside: 'windmill', farm: true, train: red, air: { color: c('yellow', 0.5), vy: 0.15, size: 0.09 }, root: 262, tempo: 0.19 },
   { name: 'Cluck York City', hint: 'Honk honk! Look both ways!', ground: [steel, mix(steel, BLACK, 0.1)], road: c('muted', -0.35), dash: yel, water: c('blue', -0.45), sky: c('blue', 0.2), fleck: grey,
     block: ['hydrant', 'bin', 'hotdog', 'citytree'], outer: ['tower1', 'tower2', 'tower3'], wide: true, cars: ['taxi', 'bus', 'icecream'], ride: 'barge', pad: 'crate', landmark: 'skyscraper', train: steel, air: { color: white, vy: -0.4, size: 0.08 }, root: 220, tempo: 0.17 },
   { name: 'Beaky Beach', hint: 'Watch for shadows — the seagulls want fries!', gulls: true, ground: [c('yellow', 0.35), c('yellow', 0.26)], road: c('yellow', -0.22), dash: c('yellow', 0.2), water: mix(c('cyan', 0.2), c('blue'), 0.25), sky: c('cyan', 0.5), fleck: white,
@@ -825,12 +1276,48 @@ const worldAt = n => WORLDS[n % WORLDS.length];
 const worldName = n => worldAt(n).name + (n >= WORLDS.length ? ` ${Math.floor(n / WORLDS.length) + 1}` : '');
 
 // ---- Chickens and hats -------------------------------------------------------------------------
+const YETI = { fur: mix(white, c('cyan'), 0.08), shade: mix(white, c('blue', 0.1), 0.34), tip: mix(WHITE, c('cyan', 0.6), 0.12), skin: mix(c('blue', 0.05), c('cyan', 0.05), 0.4), deep: mix(c('blue', -0.35), c('cyan', -0.3), 0.35) };
 const bone = c('yellow', 0.72), gold = c('yellow', -0.04), night = c('muted', -0.62);
+const GINGER = { coat: c('yellow', 0.22), olive: mix(c('green', -0.62), c('orange', -0.62), 0.5), pouch: mix(c('green', -0.45), c('orange', -0.45), 0.5), hair: mix(c('orange', -0.32), c('red', -0.2), 0.2), light: c('orange', 0.12), kit: mix(c('muted', -0.72), BLACK, 0.35), strap: mix(brown, BLACK, 0.5) };   // Cluck Norris: hair, beard and gear
 const CHICKENS = [
   { name: 'Henrietta', quip: 'Just a regular chicken. Probably.', body: white, wing: mix(white, c('yellow', 0.1), 0.16), tips: mix(white, c('yellow', 0.05), 0.3), pitch: 1 },
-  { name: 'Chick Norris', quip: 'Small. Yellow. Undefeated.', body: yel, wing: c('yellow', 0.35), pitch: 1.6, size: 0.78, head: 1.3, comb: 'tuft', coat: 'fluff', wattle: 0, brow: ink, lid: 0.3,
-    extraBody: () => [   // a black belt, naturally
-      place(new THREE.CylinderGeometry(0.385, 0.375, 0.085, 20).scale(1, 1, 1.17), ink, 0, 0.42, 0.02), O(0.055, 0.05, 0.04, ink, 0, 0.42, -0.43), [1, -1].map(s => B(0.055, 0.2, 0.025, ink, s * 0.055, 0.32, -0.44, 0.12, 0, s * 0.4)), [1, -1].map(s => B(0.058, 0.025, 0.03, yel, s * 0.086, 0.245, -0.448, 0.12, 0, s * 0.4))] },
+  { name: 'Cluck Norris', quip: 'He never crossed the road. The road moved.', body: GINGER.coat, wing: mix(GINGER.coat, GINGER.hair, 0.3), tips: c('yellow', 0.5), pitch: 0.72, size: 1.06, comb: 'hero', coat: 'vest', tail: 0.75, wattle: 0, lid: 0.36, face: mix(c('orange', 0.3), c('red', 0.2), 0.35), trousers: GINGER.olive, boots: true,
+    extraHead: () => {
+      const { hair, light } = GINGER, lock = (a, r, y, w, l, flare, tip = light) => again(Q(w, l, hair, tip, 0, 0, 0, Math.PI - flare), Math.sin(a) * r, y, Math.cos(a) * r, 0, a);
+      return [
+        // a black roll-neck, and his dog tags
+        sculpt(new THREE.CylinderGeometry(0.222, 0.268, 0.24, 28, 5), v => { const roll = v.y > 0.05 ? 1.07 : 1; v.x *= roll; v.z *= roll; }, GINGER.kit, 0, -0.06, 0), [[-0.024, -0.12, 0.3], [0.03, -0.135, -0.35]].map(([x, y, lean], i) => [O(0.026, 0.042, 0.01, i ? steel : grey, x, y, -0.268 - i * 0.008, 0.15, 0, lean), O(0.007, 0.007, 0.006, GINGER.kit, x * 0.75, y + 0.026, -0.276 - i * 0.008)]),
+        // the beard: sideburns down to a full chin, in three layers
+        [-1.35, -1.05, -0.75, -0.45, -0.15, 0.15, 0.45, 0.75, 1.05, 1.35].flatMap(a => [lock(Math.PI + a, 0.185, 0.215 + Math.abs(a) * 0.045, 0.062, 0.25 - Math.abs(a) * 0.045, 0.12), lock(Math.PI + a * 0.8, 0.2, 0.15 + Math.abs(a) * 0.05, 0.058, 0.21 - Math.abs(a) * 0.04, 0.3)]),
+        [-0.34, 0, 0.34].map(a => lock(Math.PI + a, 0.215, 0.11, 0.06, 0.17, 0.3)),
+        // and the moustache, either side of the beak
+        [1, -1].map(s => bend(0.05, 0.012, (p, t) => p.set(s * (0.035 + t * 0.125), 0.185 - t * t * 0.13 + Math.sin(t * Math.PI) * 0.012, -0.27 + t * 0.075), new V3(0, 0, 1), hair, light)),
+        // stern brows
+        [1, -1].map(s => O(0.085, 0.026, 0.05, hair, s * 0.165, 0.436, -0.165, 0, s * 0.45, s * 0.22)),
+        // hair to the collar
+        [-1.25, -0.85, -0.45, 0, 0.45, 0.85, 1.25].flatMap((a, i) => [lock(a, 0.17, 0.42, 0.075, 0.36 - Math.abs(a) * 0.05, 0.2), lock(a * 0.9 + 0.12, 0.185, 0.3, 0.07, 0.3, 0.42)]),
+        // a black headband, knotted behind
+        place(new THREE.CylinderGeometry(0.178, 0.208, 0.075, 24), GINGER.kit, 0, 0.41, 0), O(0.045, 0.035, 0.04, GINGER.kit, 0.02, 0.4, 0.21), [[0.06, 0.35], [-0.03, -0.2]].map(([x, lean]) => again(Q(0.045, 0.27, GINGER.kit, mix(GINGER.kit, steel, 0.25), 0, 0, 0, Math.PI - 0.75), x, 0.4, 0.21, 0, lean))];
+    },
+    extraBody: () => {
+      const { kit, strap } = GINGER, on = (x, y, z, out = 1.09) => { const p = plump(new V3(x, y, z).normalize()); return [p.x * out, 0.5 + (p.y - 0.5) * out, 0.02 + (p.z - 0.02) * out]; };
+      return [
+        // the tactical vest, belted, with a zip and pouches
+        sculpt(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, 1.74), v => { plump(v); v.set(v.x * 1.075, 0.5 + (v.y - 0.5) * 1.06, 0.02 + (v.z - 0.02) * 1.06); }, v => mix(kit, steel, clamp(v.y, 0, 1) * 0.12)),
+        sculpt(new THREE.SphereGeometry(1, 32, 4, 0, Math.PI * 2, 1.66, 0.24), v => { plump(v); v.set(v.x * 1.11, 0.5 + (v.y - 0.5) * 1.06, 0.02 + (v.z - 0.02) * 1.1); }, strap), B(0.13, 0.095, 0.035, gold, 0, 0.42, -0.445), B(0.075, 0.045, 0.02, strap, 0, 0.42, -0.462),
+        [1, -1].map(s => [B(0.115, 0.12, 0.07, GINGER.olive, s * 0.2, 0.42, -0.405, 0, s * 0.35), B(0.125, 0.045, 0.08, GINGER.pouch, s * 0.2, 0.47, -0.41, 0, s * 0.35), O(0.012, 0.012, 0.012, gold, s * 0.216, 0.458, -0.454)]),
+        [0, 1, 2, 3, 4, 5].map(i => { const [x, y, z] = on(0, -0.02 + i * 0.12, -1, 1.075); return O(0.013, 0.013, 0.013, steel, x, y, z); }),
+        // a bandolier of sweetcorn
+        Array.from({ length: 44 }, (_, i) => { const a = i / 44 * Math.PI * 2, [x, y, z] = on(Math.sin(a) * 0.72, Math.sin(a) * 0.62 + 0.08, -Math.cos(a)); return O(0.042, 0.042, 0.042, strap, x, y, z); }),
+        Array.from({ length: 11 }, (_, i) => { const a = (i - 5) * 0.2, [x, y, z] = on(Math.sin(a) * 0.72, Math.sin(a) * 0.62 + 0.08, -Math.cos(a), 1.17); return O(0.026, 0.052, 0.028, i % 2 ? yel : gold, x, y, z, 0, 0, 0.7); }),
+        // the corn-cob bazooka, slung across his back
+        [
+          place(new THREE.CylinderGeometry(0.105, 0.105, 0.86, 18), GINGER.olive, 0.02, 0.76, 0.5, 0, 0, -0.95), [-0.4, -0.12, 0.36].map(d => place(new THREE.CylinderGeometry(0.122, 0.122, 0.05, 18), kit, 0.02 + d * 0.813, 0.76 + d * 0.582, 0.5, 0, 0, -0.95)),
+          place(new THREE.CylinderGeometry(0.085, 0.135, 0.12, 18), kit, -0.35, 0.495, 0.5, 0, 0, -0.95), B(0.05, 0.13, 0.05, kit, 0.24, 0.8, 0.57, 0, 0, -0.95),
+          O(0.085, 0.2, 0.085, yel, 0.43, 1.053, 0.5, 0, 0, -0.95), Array.from({ length: 24 }, (_, i) => { const a = i * 2.4, d = 0.44 + i * 0.0085, w = 0.083 * Math.sqrt(Math.max(0, 1 - ((d - 0.504) / 0.2) ** 2)); return O(0.02, 0.02, 0.02, i % 2 ? gold : c('yellow', 0.3), 0.02 + d * 0.813 - Math.cos(a) * w * 0.582, 0.76 + d * 0.582 + Math.cos(a) * w * 0.813, 0.5 + Math.sin(a) * w); }),
+          [0, 1.57, 3.14, 4.71].map(a => again(again(Q(0.055, 0.17, c('green', -0.3), c('green', 0.1), 0, 0, 0.09, 0.15), 0, 0, 0, 0, a), 0.36, 1, 0.5, 0, 0, -0.95)),
+        ].flat(3).map(part => { part.geometry.translate(0, -0.76, -0.5).scale(0.74, 0.74, 0.74).translate(0, 0.8, 0.42); return part; })];
+    } },
   { name: 'Princess Lay-a', quip: 'Help me, Eggy-Wan!', body: c('magenta', 0.45), wing: c('magenta', 0.1), tips: c('magenta', 0.72), pitch: 1.25, comb: 'none', lashes: true,
     extraHead: () => [[1, -1].flatMap(s => [O(0.075, 0.14, 0.14, brown, s * 0.225, 0.3, 0.07), TO(0.105, 0.032, c('orange', -0.45), s * 0.27, 0.3, 0.07, 0, Math.PI / 2), TO(0.05, 0.028, c('orange', -0.35), s * 0.3, 0.3, 0.07, 0, Math.PI / 2)]), O(0.205, 0.12, 0.2, brown, 0, 0.42, 0.035), ruff(12, 0.02, 0.2, 0.075, 0.17, white, white, 0.55)],
     extraBody: () => [place(new THREE.CylinderGeometry(0.372, 0.36, 0.06, 20).scale(1, 1, 1.17), steel, 0, 0.42, 0.02), [-0.13, 0, 0.13].map(x => O(0.045, 0.045, 0.03, white, x, 0.42, -0.42 + Math.abs(x) * 0.2))] },
@@ -872,11 +1359,53 @@ const CHICKENS = [
       [-0.018, 0, 0.018].map(o => F(0.8, 0.006, 0.006, bone, 0.2 + o * 0.5, 0.735 - o, 0.575, 0, 0, 0.54)), [0.55, 0.67].map(x => [1, -1].map(s => O(0.018, 0.018, 0.018, steel, x + s * 0.03, 0.95 + (x - 0.55) * 0.6 - s * 0.05, 0.53))),
       place(new THREE.TorusGeometry(0.4, 0.028, 6, 24).scale(0.98, 0.86, 1.6), brown, 0, 0.54, 0.02, 0, 0.75, 0.1)] },
 ];
+// Jim's California hen: built from the same sculpted shapes as the playable chickens, then glammed right up.
+const CALIHEN = { body: c('yellow', 0.22), wing: c('magenta', 0.15), tips: c('orange', 0.4), tail: 1.25, lashes: true, beak: c('orange', 0.15), face: c('red', 0.05),
+  extraHead: () => {
+    const lei = [c('magenta', 0.15), yel, white, c('orange', 0.2), c('red', 0.05)], petal = c('magenta', 0.25), lens = mix(c('cyan', -0.4), c('magenta', -0.3), 0.4);
+    return [
+      // a flower lei round her neck
+      Array.from({ length: 18 }, (_, i) => { const a = i / 18 * Math.PI * 2, f = Math.max(0, -Math.cos(a)), x = Math.sin(a) * 0.255, y = -0.05 - f * f * 0.07, z = Math.cos(a) * 0.245 - 0.02 - f * f * 0.03;
+        return [O(0.05, 0.045, 0.05, lei[i % 5], x, y, z), O(0.016, 0.016, 0.016, i % 5 === 1 ? c('orange', -0.1) : yel, x * 1.12, y, z * 1.12 - 0.008)]; }),
+      // a hibiscus tucked behind her ear
+      [0, 1, 2, 3, 4].map(i => { const a = i * 1.257; return O(0.022, 0.075, 0.05, petal, 0.205, 0.4 + Math.cos(a) * 0.06, 0.04 + Math.sin(a) * 0.06, a); }),
+      O(0.03, 0.035, 0.035, c('red', -0.2), 0.215, 0.4, 0.04), CY(0.01, 0.01, 0.12, yel, 0.25, 0.43, 0.03, 0, 0, -1.1), O(0.018, 0.018, 0.018, yel, 0.3, 0.46, 0.03),
+      // star-studded sunglasses pushed up on her forehead
+      [1, -1].map(s => [O(0.075, 0.06, 0.018, lens, s * 0.085, 0.43, -0.165, -0.75), TO(0.072, 0.014, c('magenta', 0.05), s * 0.085, 0.43, -0.165, -0.75), O(0.016, 0.016, 0.016, WHITE, s * 0.11, 0.455, -0.185),
+        B(0.1, 0.018, 0.02, c('magenta', 0.05), s * 0.19, 0.44, -0.08, 0, s * 1.2), // the arms
+        TO(0.038, 0.008, gold, s * 0.2, 0.17, -0.02, 0, Math.PI / 2), O(0.018, 0.018, 0.018, gold, s * 0.2, 0.13, -0.02)]), // gold hoops
+      B(0.05, 0.016, 0.016, c('magenta', 0.05), 0, 0.445, -0.175, -0.75)];
+  },
+  extraBody: () => [
+    // a showgirl plume of sunset feathers
+    [-0.9, -0.55, -0.2, 0.2, 0.55, 0.9].map((a, i) => again(Q(0.09, 0.82 - Math.abs(a) * 0.22, c('magenta', 0.05), [yel, c('orange', 0.25), c('magenta', 0.4)][i % 3], 0, 0, 0, 0, 0, -a), a * 0.04, 0.66, 0.4, 0.42)),
+    [-0.9, -0.55, -0.2, 0.2, 0.55, 0.9].map(a => again(O(0.04, 0.045, 0.03, c('cyan', 0.05), 0, (0.82 - Math.abs(a) * 0.22) * 0.82, 0), a * 0.04, 0.66, 0.4, 0.42, 0, -a)),
+    // sequins sparkling down her front
+    Array.from({ length: 9 }, (_, i) => O(0.018, 0.018, 0.01, i % 2 ? gold : WHITE, Math.sin(i * 2.3) * 0.14, 0.34 + (i % 3) * 0.09, -0.43 + (i % 3) * 0.04)),
+  ] };
+function calihenParts() {
+  const k = CALIHEN, move = (list, x, y, z, s = 1) => list.flat(6).filter(Boolean).map(p => { p.geometry.applyMatrix4(new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion(), new V3(s, s, s))); return p; });
+  const head = (list, x = 0, y = 0, z = 0) => move(move(list, x, y, z), 0, 0.66, -0.24);
+  const parts = [
+    move([SHAPES.body(k), k.extraBody()], 0, 0, 0),
+    [1, -1].map(s => move(SHAPES.wing(k), s * 0.35, 0.64, 0)),
+    [1, -1].map(s => move([SHAPES.leg(k), SHAPES.thigh(k)], s * 0.15, 0.23, 0)),
+    head([SHAPES.head(k), k.extraHead(), SHAPES.face(k), COMBS.classic()]),
+    head(SHAPES.jaw(k), 0, 0.16, -0.16),
+    [1, -1].map(s => head([O(0.024, 0.056, 0.05, ink), O(0.01, 0.018, 0.017, WHITE, s * 0.019, 0.022, -0.014)], s * 0.222, 0.34, -0.14)),
+  ].flat(6);
+  // she faces +z, towards the camera and Jim
+  const turn = new THREE.Matrix4().makeRotationY(Math.PI);
+  parts.forEach(p => p.geometry.applyMatrix4(turn));
+  return parts;
+}
 const crest = (points, color, lean = 0) => [O(0.035, 0.07, 0.19, color, 0, 0.47, 0), points.map(([z, y, h]) => O(0.036, h, 0.062, color, 0, y, z, lean))];
 const COMBS = {
   classic: () => crest([[-0.14, 0.52, 0.09], [-0.04, 0.55, 0.12], [0.06, 0.545, 0.11], [0.15, 0.51, 0.08]], red, 0.12),
   rooster: () => crest([[-0.18, 0.53, 0.11], [-0.09, 0.58, 0.16], [0.01, 0.61, 0.18], [0.11, 0.59, 0.15], [0.2, 0.54, 0.1]], red, 0.22),
   mohawk: () => [-0.16, -0.08, 0, 0.08, 0.16].map((z, i) => again(Q(0.075, 0.36 - Math.abs(z) * 0.4, [red, orange, yel, grn, blu][i], WHITE, 0, 0, 0, 0, Math.PI / 2), 0, 0.42, z, z * 3)),
+  hero: () => [O(0.175, 0.085, 0.185, GINGER.hair, 0, 0.45, 0.015),            // swept back, not a feather out of place
+    [[-0.135, 0.445, 0.3, 1.02], [-0.06, 0.5, 0.27, 1.25], [0.03, 0.515, 0.22, 1.6]].flatMap(([z, y, l, lean], row) => [-0.13, -0.078, -0.026, 0.026, 0.078, 0.13].map((x, i) => again(Q(0.05, l * (1 - (i % 2) * 0.1), GINGER.hair, GINGER.light, 0, 0, 0, lean), x, y - x * x * 3.2, z + x * x * 2, 0, x * 2.2, -x * 2.5)))],
   tuft: () => [-0.6, -0.2, 0.25, 0.65].map((a, i) => Q(0.035, 0.2 + (i % 2) * 0.05, yel, c('yellow', 0.5), a * 0.05, 0.44, 0, 0.25 - (i % 2) * 0.4, 0, -a)),
   antenna: () => [CY(0.06, 0.08, 0.05, grey, 0, 0.49, 0), CY(0.018, 0.018, 0.28, grey, 0, 0.62, 0), TO(0.045, 0.012, gold, 0, 0.62, 0, Math.PI / 2), O(0.065, 0.065, 0.065, red, 0, 0.79, 0)],
   bent: () => [O(0.035, 0.06, 0.15, c('red', -0.4), 0, 0.47, 0), O(0.035, 0.12, 0.055, c('red', -0.4), 0.08, 0.53, -0.09, 0, 0, -0.9), O(0.036, 0.08, 0.055, c('red', -0.4), 0, 0.52, 0.03), O(0.033, 0.05, 0.05, c('red', -0.5), 0, 0.5, 0.13)],
@@ -907,6 +1436,7 @@ const SHAPES = {
       const n = [13, 15, 15, 13, 9][row], r = Math.sqrt(1 - h * h);
       for (let i = 0; i < n; i++) {
         if (k.coat === 'moulting' && (i * 7 + row * 5) % 11 < 4) continue;
+        if (k.coat === 'vest' && row) continue;               // the vest covers the rest
         const a = (i + row % 2 / 2) / n * Math.PI * 2; if (k.cape && Math.cos(a) > 0) continue;
         plump(d.set(Math.sin(a) * r, h, Math.cos(a) * r));
         parts.push(again(Q(0.085, 0.22, mix(k.body, under, 0.75), mix(k.body, tips, 0.55), 0, 0, 0, Math.PI - h * 1.05 - 0.14), d.x, d.y + 0.03, d.z, 0, a));
@@ -930,7 +1460,7 @@ const SHAPES = {
     const tips = k.tips ?? mix(k.body, WHITE, 0.35), profile = [[0, -0.16], [0.24, -0.16], [0.225, -0.06], [0.19, 0.06], [0.185, 0.15], [0.2, 0.24], [0.205, 0.32], [0.185, 0.4], [0.13, 0.46], [0.06, 0.485], [0, 0.49]].map(([x, y]) => new THREE.Vector2(x, y));
     if (k.coat === 'fluff') return [O(0.215, 0.225, 0.205, k.body, 0, 0.27, 0), O(0.17, 0.12, 0.16, k.body, 0, 0.08, 0.02)];
     const skull = sculpt(new THREE.LatheGeometry(profile, 18), v => v, k.body);
-    return k.jim ? skull : [skull, ruff(11, 0.13, 0.165, 0.06, 0.19, k.body, mix(k.body, tips, 0.6), 0.25), ruff(13, 0.03, 0.195, 0.07, 0.21, k.body, tips, 0.42)];
+    return k.jim ? skull : [skull, ruff(11, 0.13, 0.165, 0.06, 0.19, k.body, mix(k.body, tips, 0.6), 0.25), k.coat === 'vest' ? [] : ruff(13, 0.03, 0.195, 0.07, 0.21, k.body, tips, 0.42)];
   },
   face(k) {
     const beak = k.beak ?? orange, patch = k.face ?? red, eye = k.eye ?? white;
@@ -947,9 +1477,10 @@ const SHAPES = {
     const w = k.wattle ?? 1, beak = mix(k.beak ?? orange, BLACK, 0.2);
     return [O(0.065, 0.03, 0.115, beak, 0, 0.005, -0.08), w ? [1, -1].map(s => O(0.04 * w, 0.085 * w, 0.038 * w, k.face ?? red, s * 0.042, -0.065 * w, -0.035, 0, 0, s * 0.18)) : []];
   },
-  thigh: k => k.coat === 'robot' ? [B(0.13, 0.12, 0.14, k.wing, 0, 0.01, 0)] : [O(0.105, 0.115, 0.125, mix(k.body, c('orange', -0.5), k.disco ? 0 : 0.1), 0, 0.015, 0.01)],
+  thigh: k => k.coat === 'robot' ? [B(0.13, 0.12, 0.14, k.wing, 0, 0.01, 0)] : [O(0.105, 0.115, 0.125, k.trousers ?? mix(k.body, c('orange', -0.5), k.disco ? 0 : 0.1), 0, 0.015, 0.01)],
   leg(k) {
     const color = k.leg ?? orange, dark = mix(color, BLACK, 0.45);
+    if (k.boots) return [CY(0.078, 0.07, 0.1, k.trousers, 0, -0.045, 0), O(0.082, 0.03, 0.082, k.trousers, 0, -0.085, 0), CY(0.066, 0.07, 0.11, GINGER.kit, 0, -0.125, 0), O(0.078, 0.055, 0.135, GINGER.kit, 0, -0.175, -0.055), O(0.086, 0.022, 0.145, BLACK, 0, -0.208, -0.055), [0, 1, 2].map(i => B(0.075, 0.012, 0.014, steel, 0, -0.1 - i * 0.026, -0.069 - i * 0.012))];
     const toe = (a, l) => [again(CY(0.02, 0.032, l, color, 0, 0, -l / 2, -Math.PI / 2), 0, -0.2, 0, 0, a), again(CO(0.02, 0.055, dark, 0, -0.004, -l - 0.02, -Math.PI / 2), 0, -0.2, 0, 0, a)];
     return [CY(0.034, 0.03, 0.22, color, 0, -0.1, 0), O(0.045, 0.035, 0.045, color, 0, -0.19, 0), toe(0, 0.19), toe(0.55, 0.16), toe(-0.55, 0.16), toe(Math.PI, 0.09)];
   },
@@ -1009,7 +1540,7 @@ function play(name, volume, rate = 1, at = 0) {
   source.connect(gain).connect(_audio.destination); source.start(_audio.currentTime + at);
   return source;
 }
-const throat = () => CHICKENS[look.chicken].pitch ** 0.45 * fx(1.06, 0.95);   // Bertha is deep, Chick Norris is squeaky
+const throat = () => CHICKENS[look.chicken].pitch ** 0.45 * fx(1.06, 0.95);   // Bertha is deep, Cluck Norris is gravelly
 let lastGawk = 0;
 function squawk() {
   const rate = throat(); lastGawk = (lastGawk + 1 + Math.floor(fx(4))) % 5;    // never the same one twice running
@@ -1046,6 +1577,7 @@ let herdNoise = 0, herdRate = 1, noteAt = 0, noteNumber = 0;
 function music() {
   if (!audible()) return;
   if (dancing()) return funk();
+  if (raving()) return raveMusic();
   if (noteAt < _audio.currentTime) noteAt = _audio.currentTime + 0.05;
   while (noteAt < _audio.currentTime + 0.12) {
     const i = noteNumber++ % TUNE.length, root = world.root, semi = n => root * 2 ** (n / 12);
@@ -1210,6 +1742,12 @@ function strip(type, i) {
   const w = level % WORLDS.length, variant = ((i % 4) + 4) % 4, key = `${w}-${type}-${variant}`;
   const scatter = n => Array.from({ length: n }, (_, j) => [((j * 7.31 + variant * 3.7) % 34) - 17, ((j * 0.37 + variant * 0.21) % 0.8) - 0.4]);
   return model(key, () => {
+    if (world.farm && type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0),
+      scatter(46).map(([x, z], j) => [-1, 0, 1].map(k => place(new THREE.ConeGeometry(0.022, 0.13 + (j % 3) * 0.03, 3), mix(world.ground[0], j % 2 ? WHITE : BLACK, 0.17), x + k * 0.04, 0.05, z, 0, j, -k * 0.35))),
+      scatter(19).map(([x, z], j) => { const px = x * 0.93 + 0.6, tone = [white, white, PETAL, c('magenta', 0.5)][j % 4]; return [place(new THREE.CircleGeometry(0.062, 6), tone, px, 0.05, -z, -1.35, 0, j), place(new THREE.CircleGeometry(0.024, 6), tone === PETAL ? orange : yel, px, 0.058, -z, -1.35)]; })];
+    if (world.farm && type === 'road') { const rut = mix(world.road, BLACK, 0.17), dust = mix(world.road, c('yellow', 0.2), 0.22); return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), [0.24, -0.24].map(z => [F(70, 0.012, 0.2, rut, 0, -0.047, z), Array.from({ length: 60 }, (_, j) => F(0.05, 0.014, 0.17, dust, j * 0.58 - 17 + variant * 0.1, -0.046, z, 0, j % 2 ? 0.5 : -0.5))]),
+      scatter(26).map(([x, z], j) => [-1, 0, 1].map(k => place(new THREE.ConeGeometry(0.02, 0.12, 3), k ? SPRING : LEAFY, x + k * 0.04, 0, z * 0.12, 0, j, -k * 0.4))), Array.from({ length: 70 }, (_, j) => [0.5, -0.5].map(z => place(new THREE.ConeGeometry(0.03, 0.1 + (j * 3 % 4) * 0.02, 3), j % 2 ? world.ground[0] : world.ground[1], j * 0.49 - 17 + Math.sin(j * 5) * 0.12, -0.01, z, 0, j, Math.sin(j * 3) * 0.3))),
+      scatter(12).map(([x, z], j) => S(0.05 + j % 3 * 0.015, 0.03, 0.045, mix(grey, world.road, 0.35), -x, -0.04, z))]; }
     if (type === 'grass') return [F(70, 0.6, 1.02, world.ground[variant % 2], 0, -0.3, 0), scatter(22).map(([x, z], j) => j % 3 ? F(0.07, 0.1, 0.07, mix(world.ground[0], BLACK, 0.15), x, 0.03, z) : F(0.1, 0.06, 0.1, world.fleck, x, 0.02, z))];
     if (type === 'road') return [F(70, 0.5, 1.02, world.road, 0, -0.3, 0), Array.from({ length: 18 }, (_, j) => F(0.8, 0.03, 0.07, world.dash, j * 2.4 - 20.4, -0.045, -0.5)), scatter(10).map(([x, z]) => F(0.16, 0.02, 0.1, mix(world.road, BLACK, 0.2), x, -0.045, z * 0.7))];
     if (type === 'rail') return [F(70, 0.5, 1.02, mix(world.road, grey, 0.4), 0, -0.3, 0), Array.from({ length: 50 }, (_, j) => F(0.22, 0.06, 0.86, brown, j * 0.7 - 17, -0.03, 0)), [0.26, -0.26].map(z => F(70, 0.07, 0.07, steel, 0, 0.01, z))];
@@ -1238,7 +1776,7 @@ function strip(type, i) {
   }, { cast: false });
 }
 const put = (row, key, x, opts) => { const m = model(key, PROPS[key], opts); m.position.set(x, 0, 0); row.group.add(m); return m; };
-let levelGeos = [], trailDust = mix(WORLDS[0].road, WHITE, 0.45);
+let sails = null, levelGeos = [], trailDust = mix(WORLDS[0].road, WHITE, 0.45);
 function mergeRowProps(list, cast) {
   let count = 0;
   for (const item of list) {
@@ -1349,10 +1887,13 @@ function buildLevel(n) {
       for (let x = rnd(0, 2); ;) {
         const kind = any(kinds), thing = THINGS[kind], wait = gap + rnd(0, 3.5) + (random() < 0.2 ? 3 : 0);
         if (x + thing.len + gap * 0.8 > WRAP) break;
-        const mesh = model(kind, thing.parts);
-        if (row.speed < 0 && !thing.roll) mesh.rotation.y = Math.PI;
+        const style = thing.styles ? (row.items.filter(item => item.thing.styles).length + i) % thing.styles : 0, mesh = model(`${kind}${style || ''}`, () => thing.parts(style));
+        if (row.speed < 0 && !thing.roll && !thing.sideways) mesh.rotation.y = Math.PI;
+        const legs = thing.legs?.map(([lx, ly, lz, beat, parts, swing = 0.5, pincers = []], j) => { const leg = model(`${kind}-leg${j}`, parts); leg.position.set(lx, ly, lz); Object.assign(leg, { beat, swing }); mesh.add(leg);
+          leg.pincers = pincers.map(([px, py, pz, shape, k]) => { const m = model(`${kind}-pincer${k}`, shape); m.position.set(px, py, pz); m.side = k; leg.add(m); return m; }); return leg; });
+        const wheels = thing.wheels?.map(([wx, wy, wz, r, wide, rim]) => { const w = model(`${kind}-wheel${r}`, buggyWheel(r, wide, rim)); w.position.set(wx, wy, wz); w.r = r; mesh.add(w); return w; });
         row.group.add(mesh);
-        row.items.push({ start: x + thing.len / 2, len: thing.len, thing, mesh });
+        row.items.push({ start: x + thing.len / 2, len: thing.len, thing, mesh, legs, wheels });
         x += thing.len + wait;
       }
     } else if (type === 'water') {
@@ -1371,7 +1912,7 @@ function buildLevel(n) {
         for (let x = 0; ;) {
           const len = Math.max(2, Math.round((rnd(2.6, 4.4) - hard * 0.15) * 2) / 2), wait = rnd(1.5, 2.2 + Math.min(hard, 8) * 0.12);
           if (x + len + 1 > WRAP) break;
-          const mesh = model(`ride-${world.ride}-${len}`, () => RIDES[world.ride](len)); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
+          const style = world.ride === 'surfboard' ? (row.items.length + i) % 4 : 0, mesh = model(`ride-${world.ride}-${len}-${style}`, () => RIDES[world.ride](len, style)); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
           row.items.push({ start: x + len / 2, len, mesh });
           x += len + wait;
         }
@@ -1380,15 +1921,15 @@ function buildLevel(n) {
       dir = -dir;
       row.period = rnd(5.5, 8); row.shift = rnd(1, 4); row.dir = dir; row.rung = 0; row.steam = !!world.steam;
       const key = row.steam ? 'train-steam' : `train-${n % WORLDS.length}`;
-      const wheelPair = (x, r = 0.24, hub = red) => [0.4, -0.4].flatMap(z => [CY(r, r, 0.1, ink, x, r + 0.04, z, Math.PI / 2), CY(r * 0.55, r * 0.55, 0.12, hub, x, r + 0.04, z, Math.PI / 2)]);
+      const wheelPair = (x, r = 0.24, hub = red) => [0.4, -0.4].flatMap(z => [CR(r, r, 0.1, ink, x, r + 0.04, z, Math.PI / 2), CR(r * 0.55, r * 0.55, 0.12, hub, x, r + 0.04, z, Math.PI / 2)]);
       row.train = model(key, row.steam ? () => [
         // Classic steam locomotive (front: x ~ +4.7 to +9.85)
         B(4.45, 0.26, 0.76, ink, 7.1, 0.38, 0),
-        CY(0.42, 0.42, 3.25, ink, 7.75, 0.88, 0, 0, 0, Math.PI / 2),
-        [6.6, 7.6, 8.6].map(x => CY(0.44, 0.44, 0.09, yel, x, 0.88, 0, 0, 0, Math.PI / 2)),
-        CY(0.24, 0.14, 0.72, ink, 8.75, 1.56, 0), CY(0.27, 0.23, 0.1, yel, 8.75, 1.93, 0),
+        CR(0.42, 0.42, 3.25, ink, 7.75, 0.88, 0, 0, 0, Math.PI / 2),
+        [6.6, 7.6, 8.6].map(x => CR(0.44, 0.44, 0.09, yel, x, 0.88, 0, 0, 0, Math.PI / 2)),
+        CR(0.24, 0.14, 0.72, ink, 8.75, 1.56, 0), CR(0.27, 0.23, 0.1, yel, 8.75, 1.93, 0),
         S(0.24, 0.24, 0.24, yel, 7.35, 1.32, 0), CO(0.14, 0.24, yel, 8.1, 1.39, 0),
-        CY(0.18, 0.18, 0.18, ink, 9.4, 0.92, 0, 0, 0, Math.PI / 2), S(0.15, 0.15, 0.15, c('yellow', 0.5), 9.52, 0.92, 0),
+        CR(0.18, 0.18, 0.18, ink, 9.4, 0.92, 0, 0, 0, Math.PI / 2), S(0.15, 0.15, 0.15, c('yellow', 0.5), 9.52, 0.92, 0),
         CO(0.5, 0.68, red, 9.6, 0.28, 0, 0, 0, -Math.PI / 2), B(0.22, 0.22, 0.88, red, 9.28, 0.34, 0),
         B(1.5, 1.36, 0.9, red, 5.45, 1.0, 0), B(1.78, 0.12, 1.04, ink, 5.45, 1.72, 0), B(0.7, 0.46, 0.94, c('yellow', 0.35), 5.45, 1.24, 0),
         [5.55, 6.7, 7.85].map(x => wheelPair(x, 0.32, red)), wheelPair(8.85, 0.2, red),
@@ -1430,26 +1971,24 @@ function buildLevel(n) {
       row.flock = new THREE.Group(); row.flock.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.flock);
       row.gulls = Array.from({ length: 12 }, (_, k) => {
         const gull = new THREE.Group(), baseY = 0.56 + (k % 3) * 0.14, baseZ = k === 0 ? 0 : (k % 3 - 1) * 0.27;
-        gull.position.set(6.6 - k * 1.2, baseY, baseZ); gull.userData = { baseY, baseZ };
+        gull.position.set(6.6 - k * 1.2, baseY, baseZ); gull.userData = { baseY, baseZ, baseX: 6.6 - k * 1.2 + Math.sin(k * 2.7) * 0.3 };
         gull.add(model(k % 3 === 1 ? 'gullfry' : 'gull', PROPS[k % 3 === 1 ? 'gullfry' : 'gull']));
-        gull.wings = [1, -1].map(s => { const w = model(s > 0 ? 'gullwingR' : 'gullwingL', PROPS[s > 0 ? 'gullwingR' : 'gullwingL']); w.position.set(0, 0.08, s * 0.15); gull.add(w); return w; });
+        gull.wings = [1, -1].map(s => { const w = model(s > 0 ? 'gullwingR' : 'gullwingL', PROPS[s > 0 ? 'gullwingR' : 'gullwingL']); w.position.set(0, 0.1, s * 0.12); gull.add(w);
+          w.hand = model(s > 0 ? 'gullhandR' : 'gullhandL', PROPS[s > 0 ? 'gullhandR' : 'gullhandL']); w.hand.position.set(gullFront(WRIST) - 0.14, 0, s * WRIST * GULLSPAN); w.add(w.hand); return w; });
         row.flock.add(gull); return gull;
       });
       row.shadows = new THREE.Group(); row.shadows.visible = false; row.group.add(row.shadows);
       for (let k = 0; k < 6; k++) {
         const sh = new THREE.Mesh(gullShadow.geometry, gullShadow.material);
         sh.rotation.set(-Math.PI / 2, 0, dir < 0 ? Math.PI : 0);
-        sh.position.set((k - 2.5) * 2.4, -0.025, (k % 2 ? 0.16 : -0.16));
+        sh.position.set((k - 2.5) * 2.4 + Math.sin(k * 2.3) * 0.5, 0.06, [0.2, -0.24, 0.05, 0.26, -0.12, -0.28][k]);
         row.shadows.add(sh);
       }
       row.signs = [1, -1].map(s => { const sign = put(row, 'gullsign', s * (EDGE + 1)); sign.position.z = 0.4; return sign; });
     } else if (type === 'yeti') {
       dir = -dir;
       Object.assign(row, { period: rnd(6.2, 8.4), shift: rnd(0, 4), dir, rung: 0, run: 2.65, reach: 40, lead: 2.0, half: 1.15, alt: yetiRows++ % 2 });
-      row.yeti = new THREE.Group(); row.yeti.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.yeti);
-      row.yeti.add(model('yeti', PROPS.yeti));
-      row.yetiArms = [1, -1].map(s => { const a = model('yetiArm', PROPS.yetiArm); a.position.set(0.18, 1.66, s * 0.66); row.yeti.add(a); return a; });
-      row.yetiLegs = [1, -1].map(s => { const l = model('yetiLeg', PROPS.yetiLeg); l.position.set(0, 0.84, s * 0.3); row.yeti.add(l); return l; });
+      const yeti = makeYeti(); row.yeti = yeti.group; row.yetiJaw = yeti.jaw; row.yetiArms = yeti.arms; row.yetiLegs = yeti.legs; row.yeti.rotation.y = dir < 0 ? Math.PI : 0; row.group.add(row.yeti);
       row.mammoth = new THREE.Group(); row.mammoth.rotation.y = dir < 0 ? Math.PI : 0; row.mammoth.visible = false; row.group.add(row.mammoth);
       row.mammoth.add(model('mammoth', PROPS.mammoth));
       row.mammothTrunk = model('mammothTrunk', PROPS.mammothTrunk); row.mammothTrunk.position.set(1.32, 1.54, 0); row.mammoth.add(row.mammothTrunk);
@@ -1478,12 +2017,14 @@ function buildLevel(n) {
       for (let k = 0; k < 3; k++) {
         const sh = new THREE.Mesh(pteroShadow.geometry, pteroShadow.material);
         sh.rotation.set(-Math.PI / 2, 0, dir < 0 ? Math.PI : 0);
-        sh.position.set((k - 1) * 4.2, -0.025, k === 1 ? 0 : k === 0 ? 0.2 : -0.2);
+        sh.position.set((k - 1) * 4.2, 0.06,   // clear of the grass either side, which would swallow the wingtips
+          k === 1 ? 0 : k === 0 ? 0.2 : -0.2);
         row.shadows.add(sh);
       }
       row.signs = [1, -1].map(s => { const sign = put(row, 'pterosign', s * (EDGE + 1)); sign.position.z = 0.4; return sign; });
     } else if (type === 'finish') {
-      for (let x = -5; x <= 5; x += 2) { const chick = put(row, 'chick', x); chick.position.z = -0.95; chicks.push(chick); }
+      for (let x = -5; x <= 5; x += 2) { const chick = put(row, 'chick', x); chick.position.z = world.ptero ? -0.5 : -0.95;   // in the park, well clear of the lava
+        chicks.push(chick); }
     }
     // Things worth a detour.
     if (i > 2 && i < finishRow && (type === 'grass' || type === 'road')) {
@@ -1500,13 +2041,16 @@ function buildLevel(n) {
   // Every cob can be fetched: wherever scenery has walled one in, clear its row.
   corn = 0; feast = null; cobs = rows.reduce((sum, row) => sum + row.picks.filter(p => !p.gold).length, 0);
   for (const row of rows) for (const pick of row.picks) if (!strollTo(pick.x, row.i)) { row.blocked.clear(); row.innerProps.length = 0; }
+  if (world.farm) farmland();
   // The coop, the landmark, and clear ground round them.
   for (const row of rows) if (row.i > finishRow && row.i < finishRow + 5) {
     row.innerProps = row.innerProps.filter(p => Math.abs(p.x) >= 9.5);
     row.outerProps = row.outerProps.filter(p => Math.abs(p.x) >= 9.5);
   }
   const home = rowAt(finishRow + 2); put(home, 'coop', 0);
-  put(rowAt(finishRow + 3), world.landmark, -5); put(rowAt(finishRow + 4), world.landmark, 6);
+  plantThickets(); wakeVolcanoes();
+  put(rowAt(finishRow + 3), world.landmark, -5); put(rowAt(finishRow + 4), world.beside ?? world.landmark, 6);
+  sails = null; if (world.farm) { sails = put(rowAt(finishRow + 4), 'millsails', 6); sails.position.set(6, 3.88, 0.38); }
   story = null;
   if (jim() && (n % WORLDS.length === 0 || world.ride === 'surfboard')) {
     const row = rowAt(finishRow + 1), farm = n % WORLDS.length === 0;
@@ -1535,6 +2079,14 @@ function trainState(row) {
   // Trains and bulls pass through, then rest; the warning comes in the last moments of the rest.
   const u = T + row.shift, t = u % row.period, run = row.run ?? 2.3, reach = row.reach ?? 42, lead = row.lead ?? 1.5;
   return { x: row.dir * (-reach + 2 * reach * t / run), here: t < run, warn: t > row.period - lead || t < run * 0.6, near: clamp((t - row.period + lead) / lead, 0, 1), pass: Math.floor((u + lead) / row.period) };
+}
+// The shadows ahead of a flock make one steady sweep, from off one side to off the other, slipping away just as the flock arrives.
+function sweepShadows(row, small, large, vary, flap) {
+  const u = (T + row.shift) % row.period, since = u > row.period - row.lead ? u - row.period + row.lead : u + row.lead, p = since / (row.lead + 0.45);
+  row.shadows.visible = p < 1;
+  if (p >= 1) return;
+  row.shadows.position.x = row.dir * lerp(-24, 24, p);
+  row.shadows.children.forEach((sh, k) => { sh.scale.setScalar(lerp(small, large, p) * vary(k)); flap?.(sh, k); });
 }
 let beast = { row: null, phase: 'idle', t: 0, mam: false, cooldown: 0 };
 function beastState(row) {
@@ -1578,20 +2130,25 @@ function build() {
   });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   scene.add(sun.target, new THREE.AmbientLight('#ffffff', PALETTE.mode === 'light' ? 0.75 : 0.95));
-  levelRoot = new THREE.Group(); scene.add(levelRoot); floorShow = buildFloorShow();
+  levelRoot = new THREE.Group(); scene.add(levelRoot); floorShow = buildFloorShow(); rave = buildRave();
   chicken = new THREE.Group(); chicken.rotation.order = 'YXZ'; scene.add(chicken);
   halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 20), new THREE.MeshBasicMaterial({ color: c('yellow', 0.35), transparent: true, opacity: 0.85 })); halo.rotation.x = -Math.PI / 2; scene.add(halo);   // finds the player at a glance
   egg = model('egg', PROPS.egg); egg.visible = false; scene.add(egg);
   flyingHat = { group: new THREE.Group(), v: new V3(), on: false }; scene.add(flyingHat.group);
   lamps = { geometry: new THREE.SphereGeometry(0.1, 8, 6), off: new THREE.MeshBasicMaterial({ color: c('red', -0.7) }), on: new THREE.MeshBasicMaterial({ color: c('red', 0.15) }) };
-  const gsh = new THREE.Shape(); gsh.moveTo(0.45, 0); gsh.lineTo(-0.08, 0.56); gsh.lineTo(-0.26, 0.44); gsh.lineTo(-0.06, 0.09); gsh.lineTo(-0.42, 0.12); gsh.lineTo(-0.42, -0.12); gsh.lineTo(-0.06, -0.09); gsh.lineTo(-0.26, -0.44); gsh.lineTo(-0.08, -0.56); gsh.closePath();
+  const beat = Array.from({ length: 25 }, (_, i) => i / 24), half = [[0.82, 0.025], [0.62, 0.06], [0.57, 0.13], [0.44, 0.175], [0.31, 0.13], [0.2, 0.15], ...beat.map(u => [gullFront(u), 0.15 + u * GULLSPAN]), ...beat.toReversed().map(u => [gullBack(u), 0.15 + u * GULLSPAN]), [-0.33, 0.1], [-0.56, 0.17], [-0.62, 0.09]];
+  const gsh = new THREE.Shape([...half, [-0.64, 0], ...half.toReversed().map(([x, y]) => [x, -y])].map(([x, y]) => new THREE.Vector2(x * 0.8, y * 0.8)));
   gullShadow = { geometry: new THREE.ShapeGeometry(gsh), material: new THREE.MeshBasicMaterial({ color: ink, transparent: true, opacity: 0.34, depthWrite: false }) };
-  const psh = new THREE.Shape(); psh.moveTo(1.25, 0); psh.lineTo(0.35, 0.22); psh.lineTo(0.05, 1.45); psh.lineTo(-0.35, 1.15); psh.lineTo(-0.2, 0.26); psh.lineTo(-0.85, 0.14); psh.lineTo(-0.85, -0.14); psh.lineTo(-0.2, -0.26); psh.lineTo(-0.35, -1.15); psh.lineTo(0.05, -1.45); psh.lineTo(0.35, -0.22); psh.closePath();
+  const along = Array.from({ length: 29 }, (_, i) => i / 28), side = [[0.98, 0.06], [0.93, 0.13], [0.8, 0.15], [0.62, 0.115], [0.45, 0.14],   // one side of it: beak, head and neck...
+    ...along.map(u => [0.05 + wingFront(u), 0.2 + u * 1.65]), ...along.toReversed().map(u => [0.05 + wingBack(u), 0.2 + u * 1.65]),               // ...out along the wing and back by its scallops...
+    [-0.58, 0.19], [-0.98, 0.21], [-0.97, 0.11], [-0.74, 0.08]];                                                                               // ...a trailing foot, and the tail
+  const psh = new THREE.Shape([[1.8, 0], ...side, [-1, 0], ...side.toReversed().map(([x, y]) => [x, -y])].map(([x, y]) => new THREE.Vector2(x * 0.82, y * 0.82)));
   pteroShadow = { geometry: new THREE.ShapeGeometry(psh), material: new THREE.MeshBasicMaterial({ color: ink, transparent: true, opacity: 0.4, depthWrite: false }) };
 
   const quill = new THREE.Shape(); quill.moveTo(0, -0.26); quill.quadraticCurveTo(0.15, -0.05, 0.07, 0.2); quill.quadraticCurveTo(0, 0.28, -0.05, 0.2); quill.quadraticCurveTo(-0.12, -0.05, 0, -0.26);
   feathers = pool(new THREE.ShapeGeometry(quill, 5), 130, { side: THREE.DoubleSide });
   puffs = pool(new THREE.IcosahedronGeometry(0.5, 1), 60);
+  smoke = pool(new THREE.IcosahedronGeometry(0.5, 1), 110); embers = pool(new THREE.IcosahedronGeometry(0.1, 0), 190, { emissive: c('red', -0.1), emissiveIntensity: 0.75 });
   bits = pool(new THREE.BoxGeometry(0.13, 0.13, 0.13), 140);
 
   const heart = new THREE.Shape(); heart.moveTo(0, -0.2); heart.bezierCurveTo(-0.34, 0.04, -0.18, 0.28, 0, 0.11); heart.bezierCurveTo(0.18, 0.28, 0.34, 0.04, 0, -0.2);
@@ -1721,7 +2278,7 @@ function lose(by, wet = false) {
 }
 
 function finish() {
-  setPhase('clear');
+  setPhase('clear'); raveStep = 0;
   moonLaunch = { ignited: false, blasted: false };
   score += 100 * (level + 1);
   me.facing = Math.PI;
@@ -2002,6 +2559,8 @@ function fly(p, dt, kind) {
       const sway = Math.sin(b.life * 3.4 + b.seed); if (b.p.y > 0.06) { b.p.x += sway * 0.9 * dt; b.turn.z = sway * 0.8; b.turn.x += b.spin.x * dt * 0.35; b.turn.y += b.spin.y * dt * 0.3; } else { b.v.set(0, 0, 0); b.turn.x = Math.PI / 2; }
       size *= Math.min(1, b.life * 2);
     } else if (kind === 'heart') { b.turn.set(-0.5, Math.sin(b.life * 3 + b.seed) * 0.5, 0); b.p.x += Math.sin(b.life * 4 + b.seed) * 0.4 * dt; size *= Math.min(1, b.life * 2, (b.full - b.life) * 6);
+    } else if (kind === 'smoke') { b.v.x += 0.22 * dt; b.v.multiplyScalar(Math.exp(-0.55 * dt)); const t = 1 - b.life / b.full; b.turn.y += dt * 0.5; size *= (0.45 + t * 1.25) * Math.min(1, t * 9) * Math.min(1, (1 - t) * 3);
+    } else if (kind === 'ember') { if (b.p.y > 0.07 || b.v.y > 0) { b.v.y -= 9 * dt; b.turn.addScaledVector(b.spin, dt); } else { b.v.set(0, 0, 0); b.p.y = 0.06; } size *= Math.min(1, b.life * 2.2);
     } else if (kind === 'puff') { b.v.multiplyScalar(Math.exp(-2 * dt)); const t = 1 - b.life / b.full; size *= Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI) * 1.3; }
     else { b.v.y -= (b.full > 1.5 ? 4 : 16) * dt; if (b.full > 1.5) b.v.y = Math.max(b.v.y, -2); b.turn.addScaledVector(b.spin, dt); size *= Math.min(1, b.life * 3); }
     b.p.addScaledVector(b.v, dt); if (kind === 'feather') b.p.y = Math.max(0.05, b.p.y);
@@ -2028,6 +2587,136 @@ function funk() {                                                // four notes t
     if (n % 2 === 0) tone(at, n % 4 ? 190 : 62, n % 4 ? 0.06 : 0.14, n % 4 ? 'square' : 'sine', n % 4 ? 0.05 : 0.3);
     else tone(at, 7200, 0.03, 'square', 0.012);
   }
+}
+// ---- The beach party: win at the seaside and the crabs come up out of the sand to dance ----------
+const RAVE = 0.48, LEAD = [12, null, null, 15, null, null, 19, null, 17, null, 15, null, null, 10, null, null, 8, null, null, 12, null, null, 15, null, 14, null, 10, null, 7, null, 10, null], CHORDS = [0, 0, -4, -2];
+let rave = null, raveStep = 0;
+const raving = () => phase === 'clear' && world.ride === 'surfboard' && phaseTime > 0.6;
+function raveMusic() {                                           // thump, tss, thump, tss: four to the floor
+  const S = RAVE / 4, t = phaseTime - 0.6;
+  raveStep = Math.max(raveStep, Math.ceil(t / S));
+  for (; raveStep * S < t + 0.12; raveStep++) {
+    const n = raveStep, at = _audio.currentTime + n * S - t, semi = k => world.root * 2 ** (k / 12), chord = CHORDS[Math.floor(n / 16) % 4], tune = LEAD[n % 32];
+    if (n % 4 === 0) { tone(at, 58, 0.16, 'sine', 0.3); tone(at, 116, 0.05, 'triangle', 0.1); }
+    if (n % 4 === 2) { tone(at, 7600, 0.045, 'square', 0.014); [0, 7, 12].forEach(k => tone(at, semi(chord + k - 12), 0.13, 'sawtooth', 0.017)); }
+    if (n % 8 === 4) tone(at, 210, 0.07, 'square', 0.045);
+    if (n % 4) tone(at, semi(chord - 24), 0.1, 'sawtooth', 0.055);
+    if (tune !== null && n >= 16) tone(at, semi(tune), 0.16, 'square', 0.034);   // the tune joins after a bar
+  }
+}
+// ---- Peekaboo: cross the snow and the yeti watches from the pines, a different thicket each time ---
+function makeYeti() {
+  const group = new THREE.Group(); group.add(model('yeti', PROPS.yeti));
+  const arms = [1, -1].map(s => { const a = model('yetiArm', PROPS.yetiArm); a.position.set(0.18, 1.66, s * 0.66); group.add(a); return a; });
+  const legs = [1, -1].map(s => { const l = model('yetiLeg', PROPS.yetiLeg); l.position.set(0, 0.84, s * 0.3); group.add(l); return l; });
+  const jaw = model('yetiJaw', PROPS.yetiJaw), brow = model('yetiBrow', PROPS.yetiBrow);
+  jaw.position.set(0.35, 1.8, 0); brow.position.set(0.68, 2.2, 0); group.add(jaw, brow);
+  return { group, arms, legs, jaw, brow };
+}
+const PEEK = 2.7, THICKETS = [[2.35, 4.8], [-2.35, 4.5], [-8.3, 2.3]];         // seconds a peek; where the thickets stand, as x and rows past the finish
+const frosted = new THREE.MeshLambertMaterial({ vertexColors: true, color: mix(WHITE, c('cyan', 0.1), 0.42) });
+let lurker = null;
+function plantThickets() {                                       // new with every level, like the rest of its scenery
+  lurker = null; if (!world.yeti) return;
+  const thickets = THICKETS.map(([x, back]) => { const group = new THREE.Group(); group.position.set(x, 0, -finishRow - back); levelRoot.add(group);
+    const trees = [[-0.6, 0.05, 1.5], [0.6, 0, 1.44], [0, 0.22, 1.75]].map(([tx, tz, size]) => { const tree = model('pine', PROPS.pine); tree.position.set(tx, 0, tz); tree.scale.setScalar(size); group.add(tree); return tree; });
+    return { group, trees }; });
+  const yeti = makeYeti(), body = new THREE.Group(); body.add(yeti.group); body.visible = false; body.scale.setScalar(0.86); levelRoot.add(body);
+  yeti.group.traverse(part => { if (part.isMesh) part.material = frosted; });                    // bluer than when he charges, or he's lost against the snow
+  yeti.brow.position.y = 2.29; yeti.brow.scale.y = -0.7;                                        // brows up: curious, not cross
+  lurker = { thickets, body, ...yeti, turn: -1, ducked: true };
+}
+function lurk() {
+  if (!lurker) return;
+  const { thickets, body, group, arms, jaw } = lurker, t = phase === 'clear' ? phaseTime - 0.8 : -1, turn = Math.floor(t / PEEK), u = t - turn * PEEK, live = state === 'playing', ease = THREE.MathUtils.smoothstep;
+  const which = Math.max(0, turn) % thickets.length, side = [1, -1, 1, -1, 1, -1][Math.max(0, turn) % 6], den = thickets[which].group.position;
+  const out = t < 0 ? 0 : ease(u, 0.35, 0.75) * (1 - ease(u, 2.2, 2.42)), rustle = t < 0 ? 0 : Math.max(ease(u, 0, 0.1) * (1 - ease(u, 0.6, 0.9)), ease(u, 2.2, 2.3) * (1 - ease(u, 2.4, 2.65)));
+  thickets.forEach(({ trees }, i) => trees.forEach((tree, j) => { tree.rotation.z = i === which ? Math.sin(clock * 32 + j * 2) * 0.055 * rustle : 0; }));
+  body.visible = out > 0.01; if (t < 0) return;
+  // out he leans, looks one way and the other, sometimes waves, and whips back out of sight
+  const wave = turn % 2 ? ease(u, 1.1, 1.3) * (1 - ease(u, 2, 2.2)) : 0, glance = Math.sin((u - 0.75) * 4.2) * ease(u, 0.75, 0.95);
+  body.position.set(den.x + side * lerp(0.2, 1.42, out), -0.2 + Math.sin(out * Math.PI) * 0.1, den.z - 0.72); body.rotation.z = -side * 0.27 * out;
+  group.rotation.y = -Math.PI / 2 + glance * 0.45 * (1 - wave);
+  jaw.rotation.z = -0.06 - wave * (0.14 + Math.sin(clock * 13) * 0.08);
+  arms.forEach((arm, j) => { const outer = (j ? 1 : -1) === side; arm.rotation.z = outer ? 0.25 + wave * 2.3 : 0.9; arm.rotation.x = outer ? wave * Math.sin(clock * 13) * 0.4 : 0; });
+  if (live && turn !== lurker.turn) { lurker.turn = turn; lurker.ducked = false; noise(0.16, 0.06, 3200); shedSnow(den); }
+  if (live && !lurker.ducked && u > 2.25) { lurker.ducked = true; noise(0.12, 0.07, 2600); shedSnow(den); }
+}
+function shedSnow(at) { for (let i = 0; i < 9; i++) bits.add(at.x + fx(1, -1), fx(2, 1), at.z + fx(0.7, 0), fx(0.8, -0.8), fx(1, 0), fx(0.8, 0), white, fx(0.6, 0.3), fx(1, 0.6)); }
+// ---- The eruption: cross the park and both volcanoes go up --------------------------------------
+const erupting = () => phase === 'clear' && Boolean(world.ptero);
+let peaks = [], embers, smoke;
+function wakeVolcanoes() {
+  for (const peak of peaks) { peak.glow.dispose(); peak.streams.forEach(({ m }) => m.geometry.dispose()); }
+  smoke.clear(); embers.clear(); peaks = []; if (!world.ptero) return;
+  peaks = [[-5, 3, 1.35], [6, 4, 2.05]].map(([x, back, start], n) => {
+    const group = new THREE.Group(), glow = new THREE.MeshBasicMaterial({ vertexColors: true }); group.position.set(x, 0, -finishRow - back); levelRoot.add(group);
+    const pool = model('lavapool', () => [sculpt(new THREE.CircleGeometry(0.47, 28), v => v, c('orange', 0), 0, 0, 0, -Math.PI / 2), R(0.12, c('yellow', 0.2), 0.12, 0, 0.1), R(0.1, c('red', 0), -0.2, 0, -0.05), R(0.08, c('yellow', 0.3), -0.05, 0, 0.24)], { cast: false, material: glow }); group.add(pool);
+    const streams = LAVA.map((_, i) => { const m = model(`lava${i}`, lavaStream(i), { cast: false, material: glow }), full = m.geometry.attributes.position.count; m.geometry = m.geometry.clone(); m.geometry.setDrawRange(0, 0); group.add(m); return { m, full }; });
+    return { x, z: -finishRow - back, start, n, group, glow, pool, streams, burst: -1 };
+  });
+}
+function erupt(dt, still) {
+  const t = erupting() ? phaseTime : -1, live = state === 'playing';
+  for (const peak of peaks) {
+    const { x, z, start, n, glow, pool, streams } = peak, on = t - start, heat = clamp(on * 2.5, 0, 1);
+    // grumbling before it goes, throbbing after
+    const tremble = t > 0.5 && on < 0 ? clamp((t - 0.5) * 1.6, 0, 1) : 0, cycle = 2.8, bang = on < 0 ? -1 : Math.floor(on / cycle), since = on < 0 ? 9 : on - bang * cycle, surge = Math.exp(-since * 2.2);
+    peak.group.position.x = x + Math.sin(clock * 70) * 0.012 * tremble;
+    glow.color.setScalar(lerp(0.62, 1, heat) + Math.sin(clock * (on > 0 ? 7 : 2.2) + n * 2) * 0.08 + surge * heat * 0.12);
+    pool.position.y = PEAK - lerp(0.36, 0.14, heat) + Math.sin(clock * 3 + n) * 0.02; pool.scale.setScalar(lerp(0.8, 0.98, heat));
+    streams.forEach(({ m, full }, i) => { const run = clamp((on - 0.1 - i * 0.17) / 2.3, 0, 1); m.geometry.setDrawRange(0, Math.floor((1 - (1 - run) ** 1.7) * full / 36) * 36); });
+    if (still || Math.abs(z + me.row) > 16) continue;
+    if (on < 0) { if (fx() < dt * (2.2 + tremble * 9)) smoke.add(x + fx(0.25, -0.25), PEAK, z + fx(0.2, -0.2), fx(0.3, 0), fx(1.1, 0.7), 0, tremble ? grey : steel, fx(2, 1.4), fx(0.7, 0.45)); continue; }
+    if (live && bang !== peak.burst) {                            // boom!
+      peak.burst = bang; const first = bang === 0, power = first ? 1 : 0.7;
+      for (let i = 0; i < (first ? 46 : 24); i++) lob(x, z, power);
+      for (let i = 0; i < (first ? 12 : 6); i++) { const a = fx(6.283); smoke.add(x + Math.cos(a) * 0.3, PEAK + 0.1, z + Math.sin(a) * 0.3, Math.cos(a) * fx(1.8, 0.6), fx(3, 1.4), Math.sin(a) * fx(1.4, 0.4), fx() < 0.4 ? orange : grey, fx(1.9, 1.2), fx(1.4, 0.8)); }
+      noise(first ? 1.5 : 0.9, first ? 0.34 : 0.15, first ? 170 : 130); sound(first ? 62 : 54, first ? 1 : 0.6, 'sine', 28, first ? 0.3 : 0.14);
+      if (first) { say(n ? 'BA-BOOM!!' : 'KA-BOOM!!', x + (n ? -1.6 : 1.6), PEAK + 0.5, z, true); shake = Math.max(shake, 0.3); } else shake = Math.max(shake, 0.09);
+    }
+    if (live && fx() < dt * (15 + surge * 40)) lob(x, z, 0.42 + surge * 0.35);                                                                    // the fountain between
+    if (fx() < dt * 11) smoke.add(x + fx(0.35, -0.35), PEAK + 0.3, z - 0.15 + fx(0.2, -0.2), fx(0.7, -0.1), fx(2.6, 1.5), fx(0, -0.6), mix(grey, ink, fx(0.45)), fx(2.8, 1.9), fx(1.4, 0.8));
+    if (fx() < dt * 5 && on > 2.2) { const i = Math.floor(fx(3)), [px, , pz] = crag(vein(i, 1), 1); smoke.add(x + px * 1.05, 0.15, z + pz * 1.05, 0, fx(0.9, 0.4), 0.2, white, fx(1.1, 0.7), fx(0.45, 0.25)); }           // steam where it meets the grass
+  }
+  if (live && t > 0.5 && Math.floor(t / 0.42) !== Math.floor((t - dt) / 0.42)) noise(0.6, t < 1.35 ? 0.13 : 0.05, 95);
+  if (live && t > 0.5 && t < 1.35) shake = Math.max(shake, 0.1);
+}
+function lob(x, z, power) { const a = fx(6.283), s = fx(2.5, 0.3) * power; embers.add(x + Math.cos(a) * 0.15, PEAK + 0.05, z + Math.sin(a) * 0.15, Math.cos(a) * s, fx(8.2, 4.6) * Math.sqrt(power), Math.sin(a) * s, [c('red', 0), orange, c('yellow', 0.1), orange][Math.floor(fx(4))], fx(2.4, 1.7), fx(1.5, 0.6)); }
+function buildRave() {
+  const group = new THREE.Group(), coats = [red, mix(orange, red, 0.45), mix(mag, red, 0.35)], disc = new THREE.CircleGeometry(0.72, 28), glows = DISCO.map(color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false }));
+  const spots = [[-4.7, 1.95], [-3.25, 1.95], [-1.8, 1.95], [1.8, 1.95], [3.25, 1.95], [4.7, 1.95], [-2.6, 3.25], [2.55, 3.25], [4.05, 3.25], [-3.4, 4.5], [-1.7, 4.5], [0, 4.5], [1.7, 4.5], [3.4, 4.5]];
+  const crabs = spots.map(([x, back], i) => {
+    const crab = new THREE.Group(), n = (i * 2 + (back > 3)) % 3, coat = coats[n];
+    crab.add(model(`raver${n}`, crabBody(coat, n === 2)));     // the purple ones wear shades
+    crab.legs = [1, -1].map(k => { const m = model(`raverlegs${n}${k}`, crabLegs(coat, k)); m.position.set(k * 0.36, 0.36, 0); crab.add(m); return m; });
+    crab.claws = [1, -1].map(k => { const m = model(`raverclaw${n}${k}`, crabClaw(coat, k)); m.position.set(k * CLAW[0], CLAW[1], CLAW[2]); crab.add(m);
+      m.pincer = model(`raverpincer${n}${k}`, crabPincer(coat, k)); m.pincer.position.set(k * PINCER[0], PINCER[1], PINCER[2]); m.add(m.pincer); return m; });
+    crab.glow = new THREE.Mesh(disc, glows[0]); crab.glow.rotation.x = -Math.PI / 2; crab.glow.position.set(x, 0.07, -back); group.add(crab.glow);
+    Object.assign(crab, { home: x, back, pose: { x: 0, y: 0, roll: 0, turn: 0, claws: [0, 0] } }); crab.scale.setScalar(0.88); group.add(crab); return crab;
+  });
+  group.visible = false; scene.add(group);
+  return { group, crabs, glows };
+}
+function crabRave(dt) {
+  const { group, crabs, glows } = rave; group.visible = raving(); if (!group.visible) return;
+  group.position.z = -finishRow;
+  const t = phaseTime - 0.6, b = dancing() ? danceTime() / BEAT / 2 : t / RAVE;                          // with the corn on the floor, they follow the corn's tune
+  const move = Math.floor(b / 8) % 4, sway = Math.sin(b * Math.PI), side = Math.sin(b * Math.PI / 2), bounce = Math.abs(sway), beat = Math.floor(b);
+  crabs.forEach((crab, i) => {
+    const late = 0.1 + crab.back * 0.12 + Math.abs(crab.home) * 0.05, up = clamp((t - late) / 0.4, 0, 1), pose = crab.pose, away = story && crab.back < 2 && crab.home > 1 && crab.home < 4;
+    if (up === 0) pose.dug = false;
+    else if (!pose.dug) { pose.dug = true; if (state === 'playing' && !away) for (let j = 0; j < 4; j++) puffs.add(crab.home + fx(0.4, -0.4), 0.1, -finishRow - crab.back + 0.3, fx(1.2, -1.2), fx(1.8, 0.8), fx(0.8, 0), trailDust, fx(0.6, 0.3), fx(0.6, 0.35)); }
+    const go = { x: side * 0.34, y: bounce * 0.13, roll: -side * 0.13, turn: 0, claws: [-side * 0.45, -side * 0.45] };                                       // claws up, side to side
+    if (move === 1) { go.x = side * 0.15; go.roll = sway * 0.1; go.claws = [-0.55 + sway * 0.6, 0.55 + sway * 0.6]; }                                         // one claw, then the other
+    else if (move === 2) { const wave = Math.max(0, Math.sin(b * Math.PI / 2 - crab.home * 0.42)); go.x = 0; go.roll = 0; go.y = wave * 0.55; go.claws = [-1 + wave * 1.2, 1 - wave * 1.2]; }   // a wave along the line
+    else if (move === 3) { go.x = 0; go.roll = sway * 0.08; go.turn = THREE.MathUtils.smoothstep(b % 4, 2, 4) * Math.PI * 2; go.claws = [sway * 0.35, -sway * 0.35]; }                       // clap, clap, and round
+    for (const key of ['x', 'y', 'roll']) pose[key] = damp(pose[key], go[key], 20, dt);
+    for (const j of [0, 1]) { pose.claws[j] = damp(pose.claws[j], go.claws[j], 20, dt); crab.claws[j].rotation.z = pose.claws[j]; crab.claws[j].pincer.rotation.z = (j ? 1 : -1) * snap(b); crab.legs[j].rotation.z = (j ? 1 : -1) * 0.1 + Math.sin(b * Math.PI * 2 + j * Math.PI) * 0.13; }
+    const shown = up > 0 && !away;                                                                    // leave Jim and his hen some room
+    crab.visible = shown; crab.position.set(crab.home + pose.x, pose.y - (1 - up) ** 2 * 1.25 + Math.sin(up * Math.PI) * 0.3, -crab.back); crab.rotation.set(0, go.turn, pose.roll);
+    crab.glow.visible = shown; crab.glow.material = glows[(i * 2 + beat) % 5]; crab.glow.scale.setScalar(Math.max(0.01, up) * (1.12 - (b % 1) * 0.22));
+  });
 }
 function buildFloorShow() {
   const group = new THREE.Group(), tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.47, 0.05, 0.47), new THREE.MeshBasicMaterial(), 52);
@@ -2060,7 +2749,7 @@ function boogie(dt) {
     for (const i of [0, 1]) { pose.wings[i] = ease(pose.wings[i], go.wings[i]); pose.legs[i] = ease(pose.legs[i], go.legs[i]); parts.wings[i].rotation.z = (i ? -1 : 1) * pose.wings[i]; parts.legs[i].rotation.x = pose.legs[i]; }
     let turn = Math.PI + go.turn - pose.turn; turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2; pose.turn += turn * (1 - Math.exp(-20 * dt));
     me.turn = chicken.rotation.y = pose.turn;
-    chicken.position.set(me.x + pose.x, 0.05 + go.y, -me.row);
+    pose.y = 0.05 + go.y; chicken.position.set(me.x + pose.x, pose.y, -me.row);
     parts.body.rotation.set(pose.lean, 0, pose.roll); parts.head.rotation.set(pose.nod, 0, pose.tilt);
   }                                                             // (at a launch the corn has other things to look at)
 
@@ -2100,13 +2789,51 @@ function tellStory(dt) {
     if (go && !story.left) { story.left = true; sound(392, 0.16, 'square', undefined, 0.06); afterSound(() => sound(392, 0.28, 'square', undefined, 0.06), 220); noise(1.6, 0.14, 260); }
     if (go && x < 14 && state === 'playing' && fx() < dt * 14) puffs.add(x - 1.2, 0.25, -row, -1.2, 0.7, fx(0.3, -0.3), trailDust, 0.7, 0.6);
   } else {
-    const k = clamp(t / 0.6, 0, 1), side = 2.35;
-    chicken.position.set(lerp(me.x, side, k), Math.abs(Math.sin(clock * 6)) * 0.22 + Math.sin(k * Math.PI) * 0.7, -lerp(me.row, row, k));
-    me.turn = damp(me.turn, Math.PI + 0.75, 9, dt); chicken.rotation.y = me.turn;
-    mesh.position.y = Math.abs(Math.sin(clock * 6 + 1.2)) * 0.22; mesh.rotation.y = damp(mesh.rotation.y, -0.6, 5, dt);
-    if (k === 1 && state === 'playing' && fx() < dt * 7) hearts.add(fx(3.7, 2.6), 1.6, -row, 0, fx(1.1, 0.7), 0, fx() < 0.5 ? red : c('magenta', 0.2), fx(2, 1.4), fx(1.3, 0.8));
-    if (k === 1 && !story.left) { story.left = true; bok(0.35); }
+    meetHen(t, mesh, row, dt);
   }
+}
+
+// The beach, beat by beat: he spots her, struts over, takes a bow, and they sway together. This has Jim to itself:
+// every joint is set here from one eased pose, so nothing of the usual victory spin shows through.
+function meetHen(t, mesh, row, dt) {
+  const face = (from, to, rate) => { let d = to - from; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; return from + d * (1 - Math.exp(-rate * dt)); };
+  const smooth = THREE.MathUtils.smoothstep, side = 2.35, toHer = Math.PI + 1.05;
+  if (t < -0.7 || dancing()) { mesh.position.y = Math.abs(Math.sin(clock * 3)) * 0.06; return; }   // the corn dance comes first
+  const from = story.fromX ??= me.x + (feast?.pose?.x ?? 0), far = side - from, walk = clamp(Math.abs(far) / 3.6, 0.9, 1.9), u = clamp(t / walk, 0, 1), s = t - walk;
+  const go = { turn: toHer, y: 0, lean: 0, roll: 0, nod: 0, tilt: 0, wings: [0, 0], legs: [0, 0] };
+  let x = from, z = -me.row, henY = 0, henRoll = 0, henLean = 0;
+  if (t < 0) {                                                  // is that... a hen?
+    const jump = clamp((t + 0.6) / 0.4, 0, 1); go.y = Math.sin(jump * Math.PI) * 0.35; go.nod = 0.2;
+    if (jump > 0 && jump < 1) go.wings = [1.1, 1.1];
+    if (jump > 0 && !story.gasped && state === 'playing') { story.gasped = true; say('!', x, 2.4, z, true); }
+  } else if (u < 1) {                                           // the strut: along the finish line, then up to her
+    const step = t * 11, ahead = smooth(u, 0.5, 1), glide = smooth(u, 0, 1);
+    x = lerp(from, side, glide); z = lerp(-me.row, -row, ahead);
+    go.turn = u > 0.8 || Math.abs(far) < 0.5 ? toHer : far > 0 ? Math.PI * 1.5 : Math.PI / 2;
+    go.y = Math.sin(step) ** 2 * 0.07; go.legs = [Math.sin(step) * 0.6, -Math.sin(step) * 0.6]; go.roll = Math.sin(step) * 0.07; go.lean = 0.14; go.nod = Math.cos(step * 2) * 0.1; go.wings = [0.3, 0.3];
+  } else {
+    x = side; z = -row;
+    const bow = smooth(s, 0.1, 0.4) * (1 - smooth(s, 1, 1.35)), love = smooth(s, 1.5, 2.3), sway = Math.sin((s - 1.5) * 2.6);
+    go.lean = -0.42 * bow + 0.05 * love; go.nod = -0.35 * bow + 0.1 * love; go.wings = [0.12 * love + 0.25 * bow, 1.5 * bow + 0.12 * love];   // a wing swept wide, like a hat doffed
+    x += love * 0.14 - bow * 0.38; go.roll = sway * 0.1 * love; go.tilt = sway * 0.12 * love; go.y = sway * sway * 0.05 * love;
+    const thrill = clamp((s - 1.1) / 0.4, 0, 1); henY = Math.sin(thrill * Math.PI) * 0.28 + go.y;                                             // she likes that
+    henRoll = sway * 0.1 * love; henLean = 0.08 * love;
+    if (s > 0.3 && !story.left) { story.left = true; if (state === 'playing') bok(0.35); }
+    if (s > 1.2 && state === 'playing' && fx() < dt * 5) hearts.add(fx(3.7, 2.6), 1.6, -row, 0, fx(1.1, 0.7), 0, fx() < 0.5 ? red : c('magenta', 0.2), fx(2, 1.4), fx(1.3, 0.8));
+  }
+  if (show_off.flap > 0) go.wings = [1.3 + Math.sin(clock * 24) * 0.6, 1.3 + Math.sin(clock * 24) * 0.6];                                       // he may still flap and crow
+  if (show_off.crow > 0) { go.lean = 0.22; go.nod = 0.5; }
+  const pose = story.pose ??= { turn: chicken.rotation.y, lean: 0, roll: 0, nod: 0, tilt: 0, y: 0, wings: [0, 0], legs: [0, 0], ...feast?.pose };   // straight on from the dance, if there was one
+  pose.y = damp(pose.y, 0, 12, dt);
+  for (const key of ['lean', 'roll', 'nod', 'tilt']) pose[key] = damp(pose[key], go[key], 14, dt);
+  pose.turn = face(pose.turn, go.turn, 9);
+  for (const i of [0, 1]) {
+    pose.wings[i] = damp(pose.wings[i], go.wings[i], 16, dt); pose.legs[i] = damp(pose.legs[i], go.legs[i], 22, dt);
+    parts.wings[i].rotation.z = (i ? -1 : 1) * pose.wings[i]; parts.legs[i].rotation.x = pose.legs[i];
+  }
+  me.turn = pose.turn; chicken.rotation.set(0, pose.turn, 0); chicken.position.set(x, go.y + pose.y, z);
+  parts.body.rotation.set(pose.lean, 0, pose.roll); parts.head.rotation.set(pose.nod, 0, pose.tilt);
+  mesh.position.y = damp(mesh.position.y, henY, 20, dt); mesh.rotation.set(henLean, damp(mesh.rotation.y, t < 0 ? 0 : -0.8, 5, dt), henRoll);
 }
 
 // Words in the world: a thought bubble, a score, a comic-book POOF.
@@ -2129,17 +2856,23 @@ function draw(dt) {
   if (state === 'playing') music();
   gallop(state === 'playing' ? herdNoise * 0.8 : 0, herdRate);
 
+  if (sails && !still) sails.rotation.z -= dt * (phase === 'clear' ? 4 : 1.1);
   // Rows near the camera.
   const middle = Math.round(me.row);
   for (const row of rows) {
     row.group.visible = row.i > middle - 8 && row.i < middle + 19;
     if (!row.group.visible) continue;
+    if (row.bug) {                                               // butterflies, going nowhere in particular
+      const b = row.bug, t = clock * 0.55 + row.i * 1.7, x = b.home + Math.sin(t) * 1.6 + Math.sin(t * 2.3) * 0.5, z = Math.cos(t * 1.4) * 0.45, beat = Math.sin(clock * 21 + row.i);
+      b.rotation.y = Math.atan2(x - b.position.x, z - b.position.z) + Math.PI; b.position.set(x, 0.95 + Math.sin(t * 3.1) * 0.22 + beat * 0.03, z); b.wings.forEach((w, j) => { w.rotation.z = (j ? -1 : 1) * (0.45 + beat * 0.75); });
+    }
     if (row.type === 'road') for (const item of row.items) {
       const { mesh, thing } = item, x = mesh.position.x = itemX(row, item);
       if (thing.roll) { mesh.position.y = thing.roll - 0.05; mesh.rotation.z = -x / thing.roll; }
       else if (thing.hover) { mesh.position.y = 0.05 + Math.sin(clock * 4 + item.start) * 0.09; mesh.rotation.x = Math.sin(clock * 2.3 + item.start) * 0.12; }
-      else if (thing.wobble) { const s = Math.sin(clock * 11 + item.start); mesh.position.y = Math.abs(s) * 0.13 - 0.05; mesh.rotation.x = s * 0.07; }
+      else if (thing.wobble) { const s = Math.sin(clock * 11 + item.start); mesh.position.y = Math.abs(s) * (item.legs ? 0.07 : 0.13) - (item.legs ? 0.02 : 0.05); mesh.rotation.x = s * (item.legs ? 0.04 : 0.07); item.legs?.forEach(leg => { leg.rotation.z = Math.sin(clock * 11 + item.start + leg.beat) * leg.swing; for (const m of leg.pincers) m.rotation.z = -m.side * snap(clock * 1.1 + item.start + leg.beat); }); }
       else mesh.position.y = -0.05 + Math.abs(Math.sin(clock * 13 + item.start * 3)) * 0.035;
+      item.wheels?.forEach(w => { w.rotation.z = -x * Math.sign(row.speed) / w.r; });
     }
     if (row.type === 'water') {
       if (!world.stars) row.ground.position.x = Math.sin(clock * 0.7 + row.i) * 0.5;
@@ -2162,17 +2895,13 @@ function draw(dt) {
       const t = trainState(row);
       row.flock.visible = t.here; row.flock.position.x = t.x;
       if (t.here) row.gulls.forEach((gull, k) => {
-        const s = clock * 25 + k * 1.45;
-        gull.position.y = gull.userData.baseY + Math.sin(s) * 0.14;
-        gull.rotation.x = Math.sin(s * 0.5) * 0.16;
-        gull.wings.forEach((wing, j) => { wing.rotation.x = (j ? -1 : 1) * (0.12 + Math.sin(s) * 0.78); });
+        // a squabble, not a squadron: each flaps, bobs, banks and jostles in its own time
+        const { baseX, baseY, baseZ } = gull.userData, s = clock * (17 + (k * 5 % 4)) + k * 2.1, drift = clock * (3 + k % 3) + k * 1.9;
+        gull.position.set(baseX + Math.sin(drift) * 0.22, baseY - Math.sin(s) * 0.07 + Math.sin(drift * 1.3) * 0.12, baseZ + Math.cos(drift) * 0.1);
+        gull.rotation.set(Math.sin(drift) * 0.32, Math.cos(drift * 0.9) * 0.28, 0.08 + Math.sin(drift * 1.3) * 0.14);
+        gull.wings.forEach((wing, j) => { const k = j ? 1 : -1; wing.rotation.x = k * (0.22 + Math.sin(s) * 0.55); wing.hand.rotation.x = k * (-0.3 + Math.sin(s - 1.1) * 0.6); });
       });
-      row.shadows.visible = t.near > 0 && !t.here;
-      if (row.shadows.visible) {
-        row.shadows.position.x = row.dir * lerp(-14, 14, (t.near * 1.45) % 1);
-        const sc = lerp(0.55, 1.25, t.near);
-        row.shadows.children.forEach((sh, k) => sh.scale.setScalar(sc * (0.85 + (k % 3) * 0.14)));
-      }
+      sweepShadows(row, 0.7, 1.1, k => 0.85 + (k % 3) * 0.14, (sh, k) => { sh.scale.y *= 0.72 + Math.sin(clock * (11 + k % 3) + k * 2) * 0.28; sh.rotation.z = (row.dir < 0 ? Math.PI : 0) + Math.sin(clock * 2.2 + k * 1.7) * 0.22; });   // narrowing as the wings beat
       row.signs.forEach(sign => { sign.rotation.z = t.near || t.here ? Math.sin(clock * 46) * 0.12 * (t.here ? 1 : t.near) : 0; });
       if (!still && t.here && fx() < dt * 24) feathers.add(t.x - row.dir * fx(6.5, -5.5), fx(1.1, 0.5), -row.i + fx(0.4, -0.4), -row.dir * fx(2.5), fx(2, 0.4), fx(1, -1), fx() < 0.75 ? white : steel, fx(2.2, 1.2), fx(0.85, 0.55));
       if (!still && t.here && fx() < dt * 18) bits.add(t.x - row.dir * fx(6, -5), 0.08, -row.i + fx(0.35, -0.35), -row.dir * fx(2), fx(3.2, 1.2), fx(1.5, -1.5), fx() < 0.5 ? yel : trailDust, fx(0.55, 0.3), fx(0.75, 0.45));
@@ -2188,6 +2917,7 @@ function draw(dt) {
         row.yeti.rotation.z = -0.22 + Math.sin(s * 2) * 0.08;
         row.yetiArms.forEach((arm, j) => { arm.rotation.z = 0.75 + Math.sin(s + j * Math.PI) * 1.15; });
         row.yetiLegs.forEach((leg, j) => { leg.rotation.z = Math.sin(s + j * Math.PI) * 1.1; });
+        row.yetiJaw.rotation.z = -0.38 + Math.sin(s * 2) * 0.12;       // roaring all the way
       }
       if (t.here && mam) {
         row.mammoth.position.x = t.x;
@@ -2231,12 +2961,7 @@ function draw(dt) {
           pt.wings.forEach((wing, j) => { wing.rotation.x = (j ? -1 : 1) * (0.08 + Math.sin(s) * 0.68); });
         });
       }
-      row.shadows.visible = t.near > 0 && !t.here;
-      if (row.shadows.visible) {
-        row.shadows.position.x = row.dir * lerp(-16, 16, (t.near * 1.35) % 1);
-        const sc = lerp(0.65, 1.35, t.near);
-        row.shadows.children.forEach((sh, k) => sh.scale.setScalar(sc * (k === 1 ? 1.1 : 0.9)));
-      }
+      sweepShadows(row, 0.8, 1.35, k => k === 1 ? 1.1 : 0.9);
       row.signs.forEach(sign => { sign.rotation.z = t.near || t.here ? Math.sin(clock * 44) * 0.12 * (t.here ? 1 : t.near) : 0; });
       if (!still && t.here && fx() < dt * 26) puffs.add(t.x - row.dir * fx(5, -4), fx(0.4, 0.1), -row.i + fx(0.45, -0.45), -row.dir * fx(3, 0.5), fx(1.6, 0.4), fx(1.2, -1.2), trailDust, fx(0.75, 0.4), fx(0.75, 0.4));
       if (!still && t.here && fx() < dt * 24) bits.add(t.x - row.dir * fx(5, -4), fx(0.5, 0.1), -row.i + fx(0.4, -0.4), -row.dir * fx(4, 1), fx(3.6, 1.2), fx(1.8, -1.8), fx() < 0.55 ? grn : leaf, fx(0.7, 0.35), fx(0.95, 0.5));
@@ -2315,8 +3040,8 @@ function draw(dt) {
 
   if (parts.magazine) { parts.magazine.visible = grub.read > 0.05; parts.magazine.scale.setScalar(Math.max(0.01, grub.read)); parts.magazine.rotation.x = 0.35; }
   parts.body.position.y = -0.17 * grub.read; if (grub.read) parts.legs.forEach(leg => { leg.rotation.x = 1.3 * grub.read; });
-  if (story) tellStory(dt);
-  boogie(dt);
+  boogie(dt); crabRave(dt); lurk(); erupt(dt, still);
+  if (story) tellStory(dt);                                    // last, so the ending has the final say on every pose
 
   // The egg that brings the chicken back.
   egg.visible = phase === 'hatch';
@@ -2325,15 +3050,16 @@ function draw(dt) {
     const g = flyingHat.group, floor = flyingHat.wet ? -0.3 : 0; flyingHat.v.y -= 15 * dt; g.position.addScaledVector(flyingHat.v, dt); g.rotation.x += 7 * dt; g.rotation.z += 5 * dt;
     if (g.position.y < floor && flyingHat.v.y < 0) { g.position.y = floor; if (flyingHat.v.y < -3) { flyingHat.v.multiplyScalar(0.4); flyingHat.v.y *= -1; sound(300, 0.05, 'triangle', 200, 0.08); } else { flyingHat.on = false; g.rotation.set(0, g.rotation.y, 0); } }
   }
-  if (!still) { fly(feathers, dt, 'feather'); fly(puffs, dt, 'puff'); fly(bits, dt, 'bit'); fly(hearts, dt, 'heart'); }
+  if (!still) { fly(feathers, dt, 'feather'); fly(puffs, dt, 'puff'); fly(smoke, dt, 'smoke'); fly(embers, dt, 'ember'); fly(bits, dt, 'bit'); fly(hearts, dt, 'heart'); }
 
   // Camera: close up on the title, then pulled back and trailing the chicken.
   if (onTitle) { const wide = innerWidth > 1000, side = wide ? 0.95 : 0; _v.set(side, 1.5, wide ? 4.1 : 6.5); eye.lerp(_v, 1 - Math.exp(-9 * dt)); _v.set(side, wide ? 0.95 : -0.5, 0); aim.lerp(_v, 1 - Math.exp(-9 * dt)); }
   else {
     const tx = clamp(me.x, -EDGE, EDGE) * 0.3, tz = -me.row + (phase === 'clear' ? 1.2 : -3.5), k = 1 - Math.exp(-5 * dt);
     const close = story && !story.farm && phase === 'clear' && phaseTime > 0.7 + story.wait;          // lean in for the big moment
-    if (dancing() || feast && launchTime() > 0) { aim.lerp(_v.set(me.x, 0.25, -finishRow + 0.75), k * 0.7); eye.lerp(_v.set(me.x + offset.x * 0.3, offset.y * 0.33, -finishRow + 0.75 + offset.z * 0.78), k * 0.7); }
+    if (dancing() || feast && launchTime() > 0) { aim.lerp(_v.set(me.x, erupting() ? 1 : 0.25, -finishRow + 0.75), k * 0.7); eye.lerp(_v.set(me.x + offset.x * 0.3, offset.y * 0.33, -finishRow + 0.75 + offset.z * 0.78), k * 0.7); }
     else if (close) { aim.lerp(_v.set(3.1, 0, -finishRow + 0.35), k * 0.6); eye.lerp(_v.set(3.1 + offset.x * 0.5, offset.y * 0.46, -finishRow + 0.35 + offset.z * 0.56), k * 0.6); }
+    else if (erupting()) { aim.lerp(_v.set(tx + 0.3, 0.6, tz - 1.35), k * 0.6); eye.lerp(_v.set(tx + 0.3 + offset.x, offset.y * 0.92, tz - 1.35 + offset.z * 1.16), k * 0.6); }   // look up: there's a show on
     else { aim.lerp(_v.set(tx, 0, tz), k); eye.lerp(_v.set(tx + offset.x, offset.y, tz + offset.z), k); }
   }
   if (Math.abs(aim.z + me.row) > 14) { aim.set(0, 0, -me.row - 2.6); eye.copy(aim).add(offset); }

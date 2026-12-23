@@ -17,7 +17,7 @@ Hop across silly worlds in a silly hat. Mind the cows.
   4. **Frosty Feathers** — snowplows, sledding penguins, giant snowballs, ice floes, yetis, and woolly mammoths
   5. **Cluckassic Park** — T-rexes, triceratops, safari jeeps, and turtles
   6. **The Moooon** — UFOs, moon rovers, flying moon cows, meteors, and satellites, with a rocket blastoff at the finish
-- **9 Playable Chickens:** Henrietta, Chick Norris, Princess Lay-a, Count Cluckula, Robo-Rooster, Zom-beak, Big Bertha, Disco Drumstick, and **Rooster Jim** *(named for the song by Luke Bell, 1990–2022 — complete with a slung guitar and special farm & beach endings)*.
+- **9 Playable Chickens:** Henrietta, Cluck Norris, Princess Lay-a, Count Cluckula, Robo-Rooster, Zom-beak, Big Bertha, Disco Drumstick, and **Rooster Jim** *(named for the song by Luke Bell, 1990–2022 — complete with a slung guitar and special farm & beach endings)*.
 - **13 Hats:** No hat, Cowboy hat, Fancy top hat, Party hat, Wizard hat, Royal crown, Chef hat, Propeller beanie, Pirate hat, Viking helmet, Traffic cone, Fried egg, and Santa hat.
 - **Pickups & Lives:** Collect corn (`+25` points) and golden eggs (`+50` points and `+1` extra egg, up to 5 lives). Every new world starts you with at least 3 eggs.
 - **The Funky Chicken:** Find every cob in a world (the counter shows how many there are) and the finish line becomes a dance floor, with dancing corn and a mirror ball.
