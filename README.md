@@ -10,16 +10,17 @@ Hop across silly worlds in a silly hat. Mind the cows.
 
 ## Features
 
-- **6 Unlockable Worlds** (looping faster once you clear them all):
+- **6 Unlockable Worlds** (looping a little faster once you clear them all):
   1. **Old MacCluck's Farm** — tractors, turnip trucks, runaway hay bales, logs, lily pads, and stampeding bulls
   2. **Cluck York City** — taxis, number 9 buses, ice cream trucks, barges, and crates
   3. **Beaky Beach** — dune buggies, grumpy crabs, giant beach balls, surfboards, and life rings
-  4. **Frosty Feathers** — snowplows, sledding penguins, giant snowballs, and ice floes
+  4. **Frosty Feathers** — snowplows, sledding penguins, giant snowballs, ice floes, yetis, and woolly mammoths
   5. **Cluckassic Park** — T-rexes, triceratops, safari jeeps, and turtles
-  6. **The Moooon** — UFOs, moon rovers, flying moon cows, meteors, and satellites
+  6. **The Moooon** — UFOs, moon rovers, flying moon cows, meteors, and satellites, with a rocket blastoff at the finish
 - **9 Playable Chickens:** Henrietta, Chick Norris, Princess Lay-a, Count Cluckula, Robo-Rooster, Zom-beak, Big Bertha, Disco Drumstick, and **Rooster Jim** *(named for the song by Luke Bell, 1990–2022 — complete with a slung guitar and special farm & beach endings)*.
-- **12 Hats:** No hat, Cowboy hat, Fancy top hat, Party hat, Wizard hat, Royal crown, Chef hat, Propeller beanie, Pirate hat, Viking helmet, Traffic cone, and Fried egg.
-- **Pickups & Lives:** Collect corn (`+25` points) and golden eggs (`+50` points and `+1` extra egg, up to 5 lives).
+- **13 Hats:** No hat, Cowboy hat, Fancy top hat, Party hat, Wizard hat, Royal crown, Chef hat, Propeller beanie, Pirate hat, Viking helmet, Traffic cone, Fried egg, and Santa hat.
+- **Pickups & Lives:** Collect corn (`+25` points) and golden eggs (`+50` points and `+1` extra egg, up to 5 lives). Every new world starts you with at least 3 eggs.
+- **The Funky Chicken:** Find every cob in a world (the counter shows how many there are) and the finish line becomes a dance floor, with dancing corn and a mirror ball.
 - **Theme-Aware & Offline:** Uses Omarchy's live theme palette, synthesized Web Audio music/SFX, and embedded CC0/public-domain farm recordings.
 
 ## Controls
@@ -34,6 +35,7 @@ Hop across silly worlds in a silly hat. Mind the cows.
 | **X** / **Gamepad X** | Cock-a-doodle-doo! |
 | **Gamepad** | Stick or D-pad to hop, **A** play, **Y** surprise, **Start** pause *(Steam Controller supported)* |
 | **Esc** / **P** | Pause, resume, or return to Game Vibes |
+| **C** *(while paused / game over)* | Return to main menu |
 | **Q** *(while paused)* | Back to Game Vibes |
 | **M** | Mute / unmute sound |
 | **?** | Controls & credits |

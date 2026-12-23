@@ -94,6 +94,7 @@
 <div id="paused" class="screen"><div>
   <h1>PAUSED</h1>
   <p>Press <span class="key">Esc</span> to resume</p>
+  <p><button id="menu">Main menu (C)</button></p>
   <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
 </div></div>
 
@@ -409,6 +410,41 @@ const TO = (r, tube, color, ...at) => place(new THREE.TorusGeometry(r, tube, 6, 
 const wheel = (r, x, z) => [CY(r, r, 0.16, ink, x, r, z, Math.PI / 2), CY(r * 0.5, r * 0.5, 0.18, steel, x, r, z, Math.PI / 2)];
 const wheels = (r, x, z) => [...wheel(r, x, z), ...wheel(r, -x, z), ...wheel(r, x, -z), ...wheel(r, -x, -z)];
 
+// ---- Sculpting: push a shape's points about, shade each one, and smooth right across the seams --
+function sculpt(geometry, shape, shade, ...at) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry, p = g.attributes.position, n = g.attributes.normal, v = new V3(), sums = new Map(), keys = [];
+  const colors = new Float32Array(p.count * 3), a = new V3(), b = new V3(), d = new V3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); (shade.isColor ? shade : shade(v)).toArray(colors, i * 3);
+    shape(v); p.setXYZ(i, v.x, v.y, v.z); keys.push(`${Math.round(v.x * 2e4)},${Math.round(v.y * 2e4)},${Math.round(v.z * 2e4)}`);
+  }
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a); b.cross(d);
+    for (let j = i; j < i + 3; j++) { if (!sums.has(keys[j])) sums.set(keys[j], new V3()); sums.get(keys[j]).add(b); }
+  }
+  for (let i = 0; i < p.count; i++) { v.copy(sums.get(keys[i])).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return place(g, null, ...at);
+}
+// A smooth ball or egg.
+const O = (rx, ry, rz, color, ...at) => sculpt(new THREE.SphereGeometry(1, 14, 10), v => v.set(v.x * rx, v.y * ry, v.z * rz), color, ...at);
+// A feather growing up from its root, broad near the end, running from one colour to another.
+const Q = (w, l, root, tip, ...at) => sculpt(new THREE.SphereGeometry(1, 6, 6), v => { const t = (v.y + 1) / 2; v.set(v.x * w * (0.55 + t * 0.6), t * l, v.z * 0.022); }, v => mix(root, tip, ((v.y + 1) / 2) ** 1.5), ...at);
+// Move or turn something already placed.
+const again = (part, ...at) => place(part.geometry, part.color, ...at);
+// A collar of feathers hanging round the neck.
+const ruff = (n, y, r, w, l, root, tip, flare = 0.35) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return again(Q(w, l, root, tip, 0, 0, 0, Math.PI - flare), Math.sin(a) * r, y, Math.cos(a) * r, 0, a); });
+// A tapered tube bent smoothly along a curve (for curved horns, tails and reins).
+function bend(r0, r1, curve, ref, col0, col1, ...at) {
+  const p0 = new V3(), p1 = new V3(), p2 = new V3(), T = new V3(), N = new V3(), Bv = new V3();
+  return sculpt(new THREE.CylinderGeometry(1, 1, 1, 10, 8), v => {
+    const vx = v.x, vz = v.z, t = v.y + 0.5, r = lerp(r0, r1, t);
+    curve(p0, t); curve(p1, Math.max(0, t - 0.01)); curve(p2, Math.min(1, t + 0.01));
+    T.subVectors(p2, p1).normalize(); N.crossVectors(T, ref).normalize(); Bv.crossVectors(N, T).normalize();
+    v.copy(p0).addScaledVector(N, vx * r).addScaledVector(Bv, vz * r);
+  }, v => mix(col0, col1, (v.y + 0.5) ** 1.3), ...at);
+}
+
 function merge(parts) {
   parts = parts.flat(3);
   const count = parts.reduce((sum, p) => sum + p.geometry.attributes.position.count, 0);
@@ -417,7 +453,8 @@ function merge(parts) {
   for (const part of parts) {
     const { position: p, normal: n } = part.geometry.attributes;
     position.set(p.array, at * 3); normal.set(n.array, at * 3);
-    for (let i = 0; i < p.count; i++) part.color.toArray(color, (at + i) * 3);
+    if (part.geometry.attributes.color) color.set(part.geometry.attributes.color.array, at * 3);   // sculpted: shaded point by point
+    else for (let i = 0; i < p.count; i++) part.color.toArray(color, (at + i) * 3);
     at += p.count;
     part.geometry.dispose();
   }
@@ -439,9 +476,79 @@ function model(key, parts, { cast = true, material = paint } = {}) {
 // ---- Things that go by. Built facing +x. `by` finishes the sentence "got fluffed by ..." --------
 const red = c('red', -0.1), yel = c('yellow', 0.05), blu = c('blue', -0.1), grn = c('green', -0.15), mag = c('magenta');
 const DISCO = [red, yel, grn, c('cyan'), mag], CONFETTI = [red, yel, grn, blu, mag];
-const cowParts = () => [B(1.1, 0.6, 0.6, white, 0, 0.75, 0), S(0.2, 0.16, 0.32, ink, -0.2, 0.95, 0.06), S(0.16, 0.2, 0.32, ink, 0.28, 0.7, 0.03), S(0.15, 0.07, 0.2, ink, 0.15, 1.04, -0.1),
-  B(0.4, 0.42, 0.42, white, 0.72, 1.05, 0), B(0.16, 0.24, 0.36, c('red', 0.5), 0.94, 0.96, 0), S(0.06, 0.07, 0.06, ink, 0.82, 1.18, 0.21), S(0.06, 0.07, 0.06, ink, 0.82, 1.18, -0.21),
-  [0.35, -0.4].flatMap(x => [0.2, -0.2].map(z => B(0.16, 0.45, 0.16, white, x, 0.3, z, 0, 0, x > 0 ? 0.5 : -0.5))), S(0.15, 0.1, 0.15, c('red', 0.5), -0.25, 0.42, 0), CY(0.02, 0.03, 0.5, white, -0.65, 0.95, 0, 0, 0, 0.8)];
+const cowParts = () => {
+  const cream = mix(white, c('yellow', 0.55), 0.16), belly = mix(cream, c('orange', -0.4), 0.16), spot = mix(ink, c('blue', -0.7), 0.25);
+  const snout = mix(c('red', 0.58), white, 0.2), snoutDark = mix(snout, c('red', -0.25), 0.32), hornTip = mix(brown, ink, 0.45);
+  const spotAt = (v, list) => {
+    const w = Math.sin(v.x * 5.2 + v.z * 3.4) * 0.075 + Math.cos(v.y * 5.8 - v.x * 4.1) * 0.055;
+    let m = 0;
+    for (const [px, py, pz, r] of list) m = Math.max(m, clamp((r - (Math.hypot(v.x - px, v.y - py, v.z - pz) + w)) / 0.07, 0, 1));
+    return m;
+  };
+  const bodySpots = [[-0.36, 0.32, 0.78, 0.56], [0.36, 0.26, -0.76, 0.56], [0.05, 0.86, 0.2, 0.44], [-0.58, -0.08, -0.68, 0.48], [0.56, -0.18, 0.64, 0.38]];
+  const headSpots = [[0.15, 0.32, 0.76, 0.56], [-0.45, 0.55, -0.45, 0.42]];
+  const ear = s => [
+    sculpt(new THREE.SphereGeometry(1, 12, 8), v => { const t = (v.z * s + 1) / 2; v.set(v.x * 0.075 * (1 - t * 0.3), v.y * 0.055 * (1 - t * 0.25), v.z * 0.16); }, v => mix(s > 0 ? spot : cream, belly, 0.22), 0.66, 1.24, s * 0.27, s * 0.32, -s * 0.22, -0.15),
+    O(0.042, 0.032, 0.11, snout, 0.685, 1.23, s * 0.275, s * 0.32, -s * 0.22, -0.15),
+  ];
+  const horn = s => bend(0.044, 0.012, (p, t) => p.set(t * t * 0.12, t * 0.07 + t * t * 0.16, s * (t * 0.16 - t * t * 0.04)), new V3(1, 0, 0), bone, hornTip, 0.68, 1.28, s * 0.12);
+  const leg = (x, z, front) => {
+    const tilt = front ? 0.36 : -0.36, hipY = front ? 0.58 : 0.59;
+    const parts = [
+      O(0.095, 0.155, 0.09, front && z < 0 ? spot : cream, 0, -0.04, 0),
+      CY(0.072, 0.056, 0.3, cream, 0, -0.24, 0),
+      O(0.062, 0.048, 0.062, belly, 0, -0.22, 0),
+      CY(0.06, 0.072, 0.095, ink, 0, -0.42, 0),
+      B(0.09, 0.055, 0.018, mix(ink, grey, 0.35), 0.035, -0.44, 0),
+    ];
+    return parts.map(p => again(p, x, hipY, z, 0, 0, tilt));
+  };
+  return [
+    // Sculpted Holstein barrel torso with organic vertex-colored patches
+    sculpt(new THREE.SphereGeometry(1, 32, 22), v => {
+      const k = (Math.abs(v.x) ** 2.5 + Math.abs(v.y) ** 2.5 + Math.abs(v.z) ** 2.5) ** (-1 / 2.5);
+      const hump = Math.exp(-((v.x - 0.45) ** 2) * 3.5) * Math.max(0, v.y) * 0.065;
+      const sway = Math.exp(-(v.x * v.x) * 4) * Math.max(0, v.y) * 0.035;
+      const sag = Math.max(0, -v.y) * (1 - v.x * v.x * 0.5) * 0.045;
+      v.set(v.x * k * 0.59, 0.78 + v.y * k * 0.32 + hump - sway - sag, v.z * k * 0.33 * (1 - Math.abs(v.x) * 0.1));
+    }, v => mix(mix(cream, belly, clamp(0.3 - v.y, 0, 1)), spot, spotAt(v, bodySpots))),
+    // Sculpted neck & brisket
+    O(0.22, 0.21, 0.2, cream, 0.54, 0.94, 0, 0, 0, -0.45),
+    O(0.18, 0.14, 0.18, belly, 0.48, 0.67, 0),
+    // Sculpted head with classic asymmetric eye patch
+    sculpt(new THREE.SphereGeometry(1, 22, 16), v => {
+      const f = Math.max(0, v.x);
+      v.set(v.x * 0.25, v.y * 0.22 * (1 - f * 0.14), v.z * 0.215 * (1 - f * 0.15));
+    }, v => mix(mix(cream, belly, clamp(0.2 - v.y, 0, 1)), spot, spotAt(v, headSpots)), 0.74, 1.12, 0, 0, 0, -0.14),
+    // Soft plump pink snout, lower lip & flared nostrils
+    sculpt(new THREE.SphereGeometry(1, 18, 14), v => {
+      const k = (Math.abs(v.x) ** 2.6 + Math.abs(v.y) ** 2.6 + Math.abs(v.z) ** 2.6) ** (-1 / 2.6);
+      v.set(v.x * k * 0.165, v.y * k * 0.155, v.z * k * 0.225 * (1 - Math.max(0, v.y) * 0.16));
+    }, v => mix(snout, snoutDark, clamp(0.25 - v.y, 0, 1)), 0.97, 1.0, 0, 0, 0, -0.1),
+    O(0.105, 0.042, 0.14, snoutDark, 0.96, 0.875, 0),
+    [1, -1].flatMap(s => [
+      O(0.036, 0.03, 0.044, snoutDark, 1.08, 1.04, s * 0.115, 0, s * 0.35),
+      O(0.022, 0.02, 0.028, ink, 1.105, 1.04, s * 0.125, 0, s * 0.35),
+      // Expressive eyes with sclera, pupil, catchlight & gentle lid
+      O(0.052, 0.068, 0.044, white, 0.84, 1.19, s * 0.178),
+      O(0.03, 0.043, 0.03, ink, 0.865, 1.188, s * 0.205),
+      O(0.013, 0.016, 0.013, WHITE, 0.882, 1.208, s * 0.22),
+      O(0.056, 0.028, 0.046, s > 0 ? spot : belly, 0.835, 1.242, s * 0.175, 0, 0, -0.18),
+      ear(s), horn(s),
+    ]),
+    // Cute fluffy poll tuft between the horns
+    [-0.25, 0, 0.25].map((a, i) => Q(0.042, 0.12 + (i === 1 ? 0.03 : 0), spot, mix(spot, cream, 0.3), 0.72 + (i === 1 ? 0.02 : 0), 1.31, a * 0.14, a * 0.6, 0, -0.35)),
+    // Sculpted legs & cloven hooves
+    [0.34, -0.38].flatMap((x, i) => [0.23, -0.23].map(z => leg(x, z, i === 0))),
+    // Plump pink udder with four teats
+    O(0.165, 0.105, 0.155, snout, -0.22, 0.45, 0),
+    [-0.06, 0.06].flatMap(dx => [-0.055, 0.055].map(dz => CY(0.022, 0.015, 0.085, snoutDark, -0.22 + dx, 0.35, dz))),
+    // Arched swishing tail with fluffy tuft
+    bend(0.034, 0.018, (p, t) => p.set(-t * 0.4, Math.sin(t * Math.PI * 0.72) * 0.16 + t * 0.12, Math.sin(t * Math.PI) * 0.05), new V3(0, 0, 1), cream, belly, -0.54, 0.9, 0),
+    O(0.062, 0.078, 0.055, spot, -0.96, 1.15, 0.01, 0, 0, 0.65),
+    [-0.35, 0, 0.35].map(a => Q(0.044, 0.14, spot, ink, -0.97, 1.16, a * 0.05, a * 0.5, 0, 0.95)),
+  ];
+};
 const THINGS = {
   tractor: { len: 1.7, by: 'a tractor with no brakes', parts: () => [B(1, 0.5, 0.6, red, 0.3, 0.65, 0), B(0.62, 0.66, 0.66, red, -0.4, 0.8, 0), B(0.5, 0.38, 0.7, glass, -0.4, 1.15, 0), B(0.74, 0.1, 0.8, yel, -0.4, 1.4, 0), CY(0.05, 0.05, 0.5, ink, 0.45, 1.1, 0.15), wheel(0.42, -0.42, 0.4), wheel(0.42, -0.42, -0.4), wheel(0.24, 0.5, 0.36), wheel(0.24, 0.5, -0.36), B(0.06, 0.12, 0.4, yel, 0.82, 0.7, 0)] },
   pickup: { len: 1.9, by: 'a truck full of turnips', parts: () => [B(1.85, 0.36, 0.76, blu, 0, 0.45, 0), B(0.6, 0.45, 0.7, blu, 0.2, 0.8, 0), B(0.64, 0.26, 0.74, glass, 0.2, 0.84, 0), B(0.8, 0.12, 0.6, brown, -0.5, 0.66, 0), [-0.75, -0.5, -0.25].flatMap((x, i) => [0.15, -0.15].map(z => S(0.15, 0.14, 0.15, mix(white, c('magenta'), 0.5), x, 0.78 + (i % 2) * 0.06, z))), wheels(0.22, 0.58, 0.36), B(0.06, 0.12, 0.6, yel, 0.92, 0.5, 0)] },
@@ -460,7 +567,22 @@ const THINGS = {
   jeep: { len: 1.8, by: 'a lost safari jeep', parts: () => [B(1.7, 0.4, 0.78, yel, 0, 0.5, 0), [-0.5, 0, 0.55].map((x, i) => B(0.2, 0.42, 0.82, i % 2 ? leaf : c('yellow', -0.4), x, 0.5, 0)), B(0.08, 0.4, 0.7, glass, 0.3, 0.86, 0, 0, 0, 0.2), B(0.9, 0.08, 0.76, leaf, -0.25, 1.2, 0), [0.32, -0.32].map(z => CY(0.03, 0.03, 0.55, ink, -0.62, 0.92, z)), CY(0.2, 0.2, 0.12, ink, -0.9, 0.6, 0, 0, 0, Math.PI / 2), wheels(0.26, 0.55, 0.38)] },
   ufo: { len: 1.7, hover: true, by: 'a UFO with a learner driver', parts: () => [S(0.85, 0.2, 0.62, steel, 0, 0.65, 0), CY(0.5, 0.3, 0.16, mag, 0, 0.5, 0), S(0.4, 0.38, 0.36, glass, 0, 0.8, 0), S(0.17, 0.2, 0.16, grn, 0, 1.2, 0), [0.1, -0.1].flatMap(x => [CY(0.015, 0.015, 0.22, grn, x, 1.42, 0, 0, 0, -x * 3), S(0.05, 0.05, 0.05, yel, x * 1.4, 1.54, 0)]), S(0.07, 0.09, 0.05, ink, 0.07, 1.22, 0.14), S(0.07, 0.09, 0.05, ink, -0.08, 1.22, 0.14), [0, 1, 2, 3, 4, 5, 6, 7].map(i => S(0.075, 0.075, 0.075, i % 2 ? yel : red, Math.cos(i * 0.785) * 0.76, 0.68, Math.sin(i * 0.785) * 0.56))] },
   rover: { len: 1.8, by: 'a moon rover doing wheelies', parts: () => [B(1.5, 0.16, 0.6, yel, 0, 0.55, 0), B(0.45, 0.35, 0.5, steel, -0.45, 0.8, 0), B(0.5, 0.05, 0.7, blu, 0.1, 0.95, 0, 0, 0, 0.25), CY(0.03, 0.03, 0.7, steel, 0.5, 0.95, 0), CY(0.26, 0.06, 0.14, white, 0.5, 1.35, 0, 0.4, 0, -0.5), B(0.2, 0.14, 0.16, ink, 0.62, 0.75, 0), [-0.6, 0, 0.6].flatMap(x => [...wheel(0.25, x, 0.38), ...wheel(0.25, x, -0.38)])] },
-  cow: { len: 1.8, hover: true, by: 'a flying moon cow. Moo', parts: () => [cowParts(), TO(0.3, 0.05, steel, 0.52, 1, 0, 0, Math.PI / 2), B(0.3, 0.45, 0.5, steel, -0.5, 1.18, 0), [0.14, -0.14].map(z => CO(0.1, 0.3, orange, -0.75, 1.1, z, 0, 0, Math.PI / 2))] },
+  cow: { len: 1.8, hover: true, by: 'a flying moon cow. Moo', parts: () => [
+    cowParts(),
+    // Space collar & gold trim
+    TO(0.245, 0.048, steel, 0.56, 0.98, 0, 0, Math.PI / 2, -0.45),
+    TO(0.26, 0.018, yel, 0.58, 1.0, 0, 0, Math.PI / 2, -0.45),
+    // Twin retro jetpack canisters strapped across the back with layered exhaust flames
+    TO(0.328, 0.026, red, -0.25, 0.79, 0, 0, Math.PI / 2),
+    B(0.22, 0.18, 0.42, grey, -0.34, 1.14, 0, 0, 0, -0.15),
+    [0.16, -0.16].flatMap(z => [
+      CY(0.1, 0.11, 0.48, steel, -0.36, 1.2, z, 0, 0, Math.PI / 2 - 0.15),
+      O(0.1, 0.1, 0.1, red, -0.12, 1.235, z),
+      CY(0.075, 0.105, 0.1, ink, -0.62, 1.16, z, 0, 0, Math.PI / 2 - 0.15),
+      CO(0.095, 0.36, orange, -0.84, 1.125, z, 0, 0, Math.PI / 2 - 0.15),
+      CO(0.055, 0.22, yel, -0.77, 1.135, z, 0, 0, Math.PI / 2 - 0.15),
+    ]),
+  ] },
 };
 
 // ---- Things to ride (any length) and to stand on ----------------------------------------------
@@ -518,14 +640,85 @@ const PROPS = {
   volcano: () => [CY(0.7, 2.4, 3, c('orange', -0.65), 0, 1.5, 0), CY(0.6, 0.6, 0.1, c('red', 0.1), 0, 3, 0), [0.2, 1.4, 2.5, 4.4].map(a => B(0.25, 1.5, 0.15, c('red', 0.1), Math.sin(a) * 1.12, 2.4, Math.cos(a) * 1.12, -0.5 * Math.cos(a), 0, 0.5 * Math.sin(a))), S(0.5, 0.4, 0.5, grey, 0.2, 3.6, 0), S(0.7, 0.5, 0.6, steel, 0.5, 4.2, 0)],
   rocket: () => [CY(0.6, 0.7, 2.6, white, 0, 1.9, 0), CO(0.6, 1.1, red, 0, 3.75, 0), CY(0.28, 0.28, 0.1, glass, 0, 2.5, 0.6, Math.PI / 2), TO(0.28, 0.06, blu, 0, 2.5, 0.65), [0, 1, 2, 3].map(i => B(0.8, 0.9, 0.12, red, Math.cos(i * 1.57) * 0.8, 0.75, Math.sin(i * 1.57) * 0.8, 0, -i * 1.57)), CY(0.4, 0.55, 0.4, ink, 0, 0.45, 0)],
   coop: () => [B(1.9, 1.1, 1.3, c('yellow', 0.05), 0, 0.85, 0), [1, -1].map(s => B(1.4, 0.12, 1.6, c('red', -0.2), s * 0.52, 1.72, 0, 0, 0, -s * 0.6)), B(0.95, 0.95, 1.28, c('yellow', 0.05), 0, 1.4, 0, 0, 0, Math.PI / 4), CY(0.32, 0.32, 0.06, ink, 0, 0.9, 0.64, Math.PI / 2), B(0.64, 0.45, 0.06, ink, 0, 0.66, 0.64), B(0.6, 0.06, 1, brown, 0, 0.2, 1.05, 0.42), [0.8, -0.8].flatMap(x => [0.5, -0.5].map(z => B(0.14, 0.5, 0.14, brown, x, 0.2, z))), S(0.13, 0.17, 0.08, white, 0, 1.5, 0.66)],
-  chick: () => [S(0.2, 0.2, 0.2, yel, 0, 0.22, 0), S(0.15, 0.15, 0.15, c('yellow', 0.15), 0, 0.46, 0.03), CO(0.05, 0.1, orange, 0, 0.45, 0.2, Math.PI / 2), S(0.03, 0.035, 0.03, ink, 0.07, 0.5, 0.15), S(0.03, 0.035, 0.03, ink, -0.07, 0.5, 0.15), [0.07, -0.07].map(x => B(0.07, 0.05, 0.12, orange, x, 0.03, 0.03))],
+  chick: () => [O(0.2, 0.18, 0.21, yel, 0, 0.22, 0), O(0.15, 0.15, 0.145, c('yellow', 0.15), 0, 0.45, 0.04), CO(0.042, 0.1, orange, 0, 0.44, 0.21, Math.PI / 2), [1, -1].map(s => [O(0.028, 0.036, 0.028, ink, s * 0.075, 0.485, 0.155), O(0.01, 0.012, 0.01, WHITE, s * 0.078, 0.5, 0.18), again(Q(0.075, 0.2, c('yellow', 0.1), c('yellow', 0.4), 0, 0, 0, -1.9), s * 0.19, 0.28, 0.08, 0, s * 0.25, s * 0.5)]),
+    [-0.5, 0, 0.5].map(a => Q(0.022, 0.12, yel, c('yellow', 0.4), 0, 0.57, 0.03, -0.2, 0, a)), Q(0.05, 0.14, yel, c('yellow', 0.4), 0, 0.25, -0.16, -0.8), [0.07, -0.07].map(x => [B(0.09, 0.03, 0.12, orange, x, 0.02, 0.05), CY(0.018, 0.018, 0.08, orange, x, 0.06, 0.01)])],
+  dancer: () => [O(0.17, 0.34, 0.17, yel, 0, 0.55, 0), [0.35, 0.45, 0.55, 0.65, 0.75].flatMap((y, r) => Array.from({ length: 9 }, (_, i) => { const a = (i + r % 2 / 2) / 9 * 6.283, w = 0.165 * Math.sqrt(1 - ((y - 0.55) / 0.36) ** 2); return S(0.04, 0.045, 0.04, r % 2 ? yel : c('yellow', 0.3), Math.sin(a) * w, y, Math.cos(a) * w); })),
+    [-1, 1].map(s => [again(Q(0.11, 0.42, c('green', -0.3), grn, 0, 0, 0, 0, 0, -s * 0.75), s * 0.05, 0.22, 0.02), B(0.05, 0.2, 0.05, grn, s * 0.08, 0.13, 0), B(0.09, 0.05, 0.15, red, s * 0.08, 0.03, 0.03)])],
+  dancerSmile: () => [[-1, 1].map(s => [O(0.05, 0.065, 0.04, white, s * 0.07, 0.66, 0.17), O(0.024, 0.034, 0.02, ink, s * 0.065, 0.66, 0.205)]), O(0.06, 0.03, 0.03, c('red', -0.4), 0, 0.55, 0.19)],
+  dancerGasp: () => [[-1, 1].map(s => [O(0.072, 0.092, 0.045, white, s * 0.08, 0.68, 0.17), O(0.022, 0.026, 0.02, ink, s * 0.078, 0.715, 0.208), B(0.09, 0.022, 0.025, brown, s * 0.085, 0.815, 0.15, -0.3, 0, -s * 0.3)]), O(0.058, 0.08, 0.03, c('red', -0.35), 0, 0.5, 0.185), O(0.042, 0.062, 0.03, ink, 0, 0.5, 0.198)],
   corn: () => [S(0.15, 0.32, 0.15, yel, 0, 0.5, 0), [0, 1, 2].map(i => S(0.16, 0.22, 0.05, grn, Math.sin(i * 2.1) * 0.11, 0.3, Math.cos(i * 2.1) * 0.11, 0.3, i * 2.1))],
   goldegg: () => [S(0.24, 0.31, 0.24, c('yellow', 0.1), 0, 0.5, 0), S(0.07, 0.1, 0.03, white, 0.09, 0.6, 0.2)],
   egg: () => [S(0.36, 0.46, 0.36, white, 0, 0.46, 0), [[0.2, 0.6, 0.26], [-0.22, 0.4, 0.26], [0.05, 0.3, 0.33]].map(p => S(0.05, 0.05, 0.03, c('orange', 0.4), ...p))],
-  bull: () => { const hide = c('orange', -0.62), dark = c('orange', -0.8); return [B(0.95, 0.5, 0.46, hide, -0.08, 0.72, 0), S(0.34, 0.32, 0.27, dark, 0.22, 0.92, 0), B(0.36, 0.36, 0.34, dark, 0.62, 0.82, 0, 0, 0, -0.25), B(0.16, 0.2, 0.28, c('red', 0.45), 0.8, 0.7, 0), TO(0.07, 0.022, yel, 0.89, 0.62, 0, 0, Math.PI / 2),
-    [1, -1].flatMap(z => [CY(0.05, 0.06, 0.2, white, 0.6, 1.02, z * 0.22, z * 1.2), CO(0.05, 0.26, white, 0.64, 1.15, z * 0.33, z * 0.2, 0, -0.3), S(0.06, 0.065, 0.04, white, 0.72, 0.93, z * 0.16), S(0.03, 0.035, 0.03, ink, 0.76, 0.93, z * 0.185), B(0.15, 0.04, 0.05, ink, 0.73, 1, z * 0.17, 0, 0, -0.5)]),
-    CY(0.02, 0.025, 0.5, hide, -0.72, 1, 0, 0, 0, 0.9), S(0.07, 0.09, 0.07, ink, -0.93, 1.17, 0)]; },
-  hooves: () => [0.14, -0.14].map(z => [B(0.13, 0.42, 0.13, c('orange', -0.8), 0, -0.2, z), B(0.15, 0.1, 0.15, ink, 0, -0.42, z)]),
+  bull: () => {
+    const hide = c('orange', -0.52), warm = c('orange', -0.42), dark = c('orange', -0.78), deep = mix(dark, ink, 0.42);
+    const blaze = mix(white, c('yellow', 0.45), 0.18), snout = mix(c('red', 0.45), c('orange', 0.3), 0.32), snoutDark = mix(snout, c('red', -0.3), 0.35);
+    const ear = s => [
+      sculpt(new THREE.SphereGeometry(1, 10, 8), v => { const t = (v.z * s + 1) / 2; v.set(v.x * 0.065 * (1 - t * 0.3), v.y * 0.048 * (1 - t * 0.25), v.z * 0.145); }, hide, 0.54, 0.95, s * 0.26, s * 0.22, -s * 0.38, -0.22),
+      O(0.036, 0.028, 0.095, snout, 0.56, 0.945, s * 0.265, s * 0.22, -s * 0.38, -0.22),
+    ];
+    const horn = s => bend(0.06, 0.013, (p, t) => p.set(t * 0.12 + t * t * 0.16, t * 0.02 + t * t * 0.3, s * (t * 0.28 - t * t * 0.05)), new V3(1, 0, 0), bone, ink, 0.55, 0.98, s * 0.13);
+    return [
+      // Sculpted charging Hereford bull torso: heavy dark shoulder hump, warm chestnut flanks, sturdy hips & white brisket
+      sculpt(new THREE.SphereGeometry(1, 28, 18), v => {
+        const k = (Math.abs(v.x) ** 2.6 + Math.abs(v.y) ** 2.6 + Math.abs(v.z) ** 2.6) ** (-1 / 2.6);
+        const front = Math.max(0, v.x), back = Math.max(0, -v.x);
+        const hump = Math.exp(-((v.x - 0.38) ** 2) * 3.5) * Math.max(0, v.y) * 0.19;
+        const tuck = back * Math.max(0, -v.y) * 0.06;
+        const flare = 1 + front * 0.18 - back * 0.05;
+        v.set(-0.08 + v.x * k * 0.56, 0.74 + v.y * k * 0.28 * (1 + front * 0.16) + hump + tuck, v.z * k * 0.265 * flare);
+      }, v => {
+        const mane = clamp((v.x - 0.08) * 1.9 + v.y * 0.35, 0, 1);
+        const under = clamp((0.12 - v.y) * 2.4, 0, 1) * clamp(1 - Math.abs(v.z) * 1.35, 0, 1) * clamp((v.x + 0.45) * 1.8, 0, 1);
+        const coat = mix(mix(warm, hide, clamp(0.3 - v.y, 0, 1)), deep, mane * 0.88);
+        return mix(coat, blaze, under * 0.85);
+      }),
+      // Shaggy dark shoulder mane crest
+      [0.34, 0.22, 0.08, -0.04].map((x, i) => Q(0.08, 0.18 - i * 0.02, deep, dark, x, 1.07 - i * 0.02, 0, 0, Math.PI / 2, 0.35 + i * 0.08)),
+      // Thick muscular charging neck
+      O(0.24, 0.22, 0.215, deep, 0.4, 0.88, 0, 0, 0, -0.45),
+      // Lowered sculpted bull head with Hereford white face blaze
+      sculpt(new THREE.SphereGeometry(1, 20, 16), v => {
+        const f = Math.max(0, v.x);
+        v.set(v.x * 0.24, v.y * 0.21 * (1 - f * 0.18), v.z * 0.205 * (1 - f * 0.18));
+      }, v => {
+        const whiteFace = clamp((v.x + 0.15) * 2.5, 0, 1) * clamp(1 - Math.abs(v.z) * 2.0, 0, 1) * clamp(v.y + 0.85, 0, 1);
+        return mix(deep, blaze, whiteFace);
+      }, 0.63, 0.84, 0, 0, 0, -0.34),
+      // Shaggy dark forehead tuft
+      [-0.22, 0, 0.22].map((a, i) => Q(0.048, 0.13, deep, dark, 0.59, 1.02, a * 0.14, a * 0.5, 0, -0.6)),
+      // Broad snorting muzzle, flared nostrils & gleaming gold nose ring
+      sculpt(new THREE.SphereGeometry(1, 16, 12), v => {
+        const k = (Math.abs(v.x) ** 2.6 + Math.abs(v.y) ** 2.6 + Math.abs(v.z) ** 2.6) ** (-1 / 2.6);
+        v.set(v.x * k * 0.145, v.y * k * 0.125, v.z * k * 0.185);
+      }, v => mix(snout, snoutDark, clamp(0.2 - v.y, 0, 1)), 0.82, 0.71, 0, 0, 0, -0.25),
+      O(0.09, 0.036, 0.11, snoutDark, 0.8, 0.61, 0),
+      TO(0.072, 0.022, yel, 0.91, 0.62, 0, 0, Math.PI / 2, -0.2),
+      [1, -1].flatMap(s => [
+        O(0.032, 0.028, 0.038, snoutDark, 0.92, 0.75, s * 0.095, 0, s * 0.35),
+        O(0.02, 0.02, 0.025, ink, 0.94, 0.75, s * 0.105, 0, s * 0.35),
+        // Fierce eyes & furrowed angry brow
+        O(0.052, 0.058, 0.04, white, 0.71, 0.92, s * 0.158),
+        O(0.028, 0.035, 0.028, ink, 0.738, 0.915, s * 0.182),
+        O(0.011, 0.014, 0.011, WHITE, 0.752, 0.93, s * 0.194),
+        O(0.09, 0.028, 0.038, deep, 0.72, 0.985, s * 0.168, 0, 0, -0.58),
+        ear(s), horn(s),
+      ]),
+      // High-arching charging tail & lush tuft
+      bend(0.032, 0.016, (p, t) => p.set(-t * 0.42, t * 0.34 + Math.sin(t * Math.PI) * 0.07, 0), new V3(0, 0, 1), hide, deep, -0.58, 0.86, 0),
+      O(0.068, 0.085, 0.06, deep, -1.02, 1.21, 0, 0, 0, 0.75),
+      [-0.35, 0, 0.35].map(a => Q(0.048, 0.16, deep, ink, -1.03, 1.22, a * 0.06, a * 0.5, 0, 1.05)),
+    ];
+  },
+  hooves: () => {
+    const dark = c('orange', -0.78), sock = mix(white, c('yellow', 0.45), 0.18);
+    return [0.15, -0.15].map(z => [
+      O(0.088, 0.14, 0.085, dark, 0, -0.02, z),
+      CY(0.064, 0.05, 0.25, dark, 0, -0.22, z),
+      O(0.056, 0.045, 0.056, dark, 0, -0.19, z),
+      CY(0.052, 0.058, 0.085, sock, 0, -0.35, z),
+      CY(0.06, 0.072, 0.09, ink, 0, -0.425, z),
+    ]);
+  },
   van: () => [B(1.75, 1.25, 0.95, c('orange', -0.6), -0.25, 0.95, 0), B(0.6, 0.85, 0.9, c('orange', -0.6), 0.88, 0.72, 0), B(0.3, 0.4, 0.94, glass, 0.98, 0.92, 0), B(0.06, 0.36, 0.74, glass, 1.17, 0.95, 0), B(1.77, 0.12, 0.97, yel, -0.25, 1.1, 0), B(0.5, 0.36, 0.98, c('yellow', 0.3), -0.35, 0.72, 0), B(0.06, 0.12, 0.6, yel, 1.19, 0.5, 0), wheels(0.25, 0.68, 0.42)],
   calihen: () => [B(0.6, 0.46, 0.66, c('yellow', 0.55), 0, 0.5, 0), [-0.12, 0, 0.12].map((x, i) => B(0.11, 0.34, 0.14, i === 1 ? c('yellow', 0.55) : c('magenta', 0.3), x, 0.78, -0.36, -0.45)), [1, -1].flatMap(s => [B(0.1, 0.3, 0.44, c('magenta', 0.3), s * 0.33, 0.52, -0.03), B(0.07, 0.22, 0.07, orange, s * 0.14, 0.14, 0), B(0.19, 0.05, 0.21, orange, s * 0.14, 0.03, 0.05), B(0.19, 0.13, 0.07, ink, s * 0.11, 1, 0.42), S(0.045, 0.02, 0.02, white, s * 0.13, 1.03, 0.46)]),
     B(0.38, 0.46, 0.34, c('yellow', 0.55), 0, 0.9, 0.24), B(0.15, 0.1, 0.2, orange, 0, 0.87, 0.49), B(0.07, 0.14, 0.2, red, 0, 1.18, 0.22), [0, 1, 2, 3, 4].map(i => S(0.06, 0.06, 0.03, c('red', 0.2), 0.2 + Math.cos(i * 1.257) * 0.07, 1.14 + Math.sin(i * 1.257) * 0.07, 0.36)), S(0.04, 0.04, 0.04, yel, 0.2, 1.14, 0.38), [0, 1, 2, 3, 4, 5, 6, 7].map(i => S(0.08, 0.07, 0.08, i % 2 ? c('red', 0.2) : white, Math.cos(i * 0.785) * 0.24, 0.72, 0.22 + Math.sin(i * 0.785) * 0.21))],
@@ -587,10 +780,14 @@ const PROPS = {
     CY(0.22, 0.3, 0.26, ink, -1.45, 0.56, 0, 0, 0, Math.PI / 2),
     B(0.55, 0.54, 0.06, red, -1.05, 0.9, 0),
     [0.42, -0.42].flatMap(z => [CY(0.16, 0.18, 1.35, red, -0.5, 0.44, z, 0, 0, Math.PI / 2), CO(0.16, 0.36, yel, 0.35, 0.44, z, 0, 0, -Math.PI / 2), CY(0.13, 0.18, 0.16, ink, -1.24, 0.44, z, 0, 0, Math.PI / 2)]),
-    // Cow straddling the rocket with space collar & red goggles/bandana!
-    ...cowParts().flat(3).map(p => place(p.geometry, p.color, 0.08, 0.58, 0)),
-    TO(0.3, 0.055, steel, 0.6, 1.58, 0, 0, Math.PI / 2),
-    B(0.45, 0.05, 0.05, brown, 0.95, 1.25, 0.28, 0, 0, -0.55), B(0.45, 0.05, 0.05, brown, 0.95, 1.25, -0.28, 0, 0, -0.55),
+    // Cow straddling the rocket with space collar, fluttering red bandana & curved reins!
+    ...cowParts().flat(3).map(p => again(p, 0.08, 0.58, 0)),
+    TO(0.245, 0.05, steel, 0.64, 1.56, 0, 0, Math.PI / 2, -0.45),
+    TO(0.26, 0.018, yel, 0.66, 1.58, 0, 0, Math.PI / 2, -0.45),
+    TO(0.255, 0.036, red, 0.58, 1.54, 0, 0, Math.PI / 2, -0.45),
+    O(0.055, 0.05, 0.055, red, 0.44, 1.66, 0),
+    [-0.18, 0.18].map(a => Q(0.09, 0.42, red, c('red', -0.25), 0.42, 1.67, a * 0.22, a * 0.55, 0, 1.28)),
+    [1, -1].map(s => bend(0.022, 0.022, (p, t) => p.set(lerp(0.68, 1.18, t), lerp(1.52, 0.72, t) - Math.sin(t * Math.PI) * 0.15, s * lerp(0.26, 0.29, t)), new V3(0, 0, 1), brown, c('orange', -0.7))),
   ],
   sledflame: () => [CO(0.32, 1.45, orange, -0.72, 0, 0, 0, 0, Math.PI / 2), CO(0.2, 0.95, yel, -0.48, 0, 0, 0, 0, Math.PI / 2), [0.42, -0.42].map(z => CO(0.16, 0.85, orange, -0.3, -0.12, z, 0, 0, Math.PI / 2))],
   buttflame: () => [CO(0.28, 1.45, red, 0, 0, 0.72, Math.PI / 2), CO(0.21, 1.1, orange, 0, 0, 0.55, Math.PI / 2), CO(0.13, 0.75, yel, 0, 0, 0.37, Math.PI / 2)],
@@ -628,34 +825,134 @@ const worldAt = n => WORLDS[n % WORLDS.length];
 const worldName = n => worldAt(n).name + (n >= WORLDS.length ? ` ${Math.floor(n / WORLDS.length) + 1}` : '');
 
 // ---- Chickens and hats -------------------------------------------------------------------------
+const bone = c('yellow', 0.72), gold = c('yellow', -0.04), night = c('muted', -0.62);
 const CHICKENS = [
-  { name: 'Henrietta', quip: 'Just a regular chicken. Probably.', body: white, wing: mix(white, c('muted'), 0.2), pitch: 1 },
-  { name: 'Chick Norris', quip: 'Small. Yellow. Undefeated.', body: yel, wing: c('yellow', 0.35), pitch: 1.6, size: 0.78, head: 1.3, comb: 'tuft' },
-  { name: 'Princess Lay-a', quip: 'Help me, Eggy-Wan!', body: c('magenta', 0.45), wing: c('magenta', 0.1), pitch: 1.25, comb: 'none', extraHead: () => [1, -1].flatMap(s => [S(0.1, 0.15, 0.15, brown, s * 0.25, 0.32, 0.06), TO(0.08, 0.025, c('orange', -0.4), s * 0.35, 0.32, 0.06, 0, Math.PI / 2)]).concat(S(0.21, 0.08, 0.2, brown, 0, 0.5, 0.03)) },
-  { name: 'Count Cluckula', quip: 'He vants to peck your corn.', body: c('muted', -0.45), wing: c('muted', -0.1), pitch: 0.7, extraBody: () => [B(0.74, 0.5, 0.08, red, 0, 0.5, 0.42, 0.35), B(0.86, 0.3, 0.1, c('red', -0.3), 0, 0.83, 0.14, -0.3), B(0.8, 0.1, 0.5, c('red', -0.3), 0, 0.74, 0.16)], extraHead: () => [0.05, -0.05].map(x => CO(0.028, 0.12, white, x, 0.08, -0.28, Math.PI)) },
-  { name: 'Robo-Rooster', quip: 'BOCK. BOCK. DOES NOT COMPUTE.', body: steel, wing: c('cyan'), pitch: 0.85, comb: 'antenna', metal: true, extraBody: () => [CY(0.12, 0.12, 0.1, yel, 0, 0.5, -0.36, Math.PI / 2), [1, -1].flatMap(s => [0.2, -0.2].map(z => S(0.04, 0.04, 0.04, ink, s * 0.31, 0.6, z)))] },
-  { name: 'Zom-beak', quip: 'Graaaaains... graaaaains...', body: c('green', -0.1), wing: c('green', -0.45), pitch: 0.55, comb: 'bent', extraBody: () => [B(0.2, 0.04, 0.04, ink, 0.1, 0.78, 0.1, 0, 0.4), [0.04, 0.12, 0.2].map(x => B(0.03, 0.04, 0.13, ink, x, 0.785, 0.1, 0, 0.4)), B(0.3, 0.2, 0.06, c('magenta', -0.2), -0.1, 0.4, -0.35)] },
-  { name: 'Big Bertha', quip: 'She IS the traffic.', body: orange, wing: c('orange', -0.35), pitch: 0.45, fat: 1.32, size: 1.06, tail: 1.2 },
-  { name: 'Disco Drumstick', quip: 'Stayin\' a-hive. A-coop. Alive!', body: white, wing: white, pitch: 1.1, comb: 'mohawk', disco: true, tail: 1.4, extraHead: () => [B(0.42, 0.13, 0.08, ink, 0, 0.36, -0.2), [1, -1].map(s => B(0.05, 0.06, 0.3, ink, s * 0.21, 0.37, -0.06))] },
+  { name: 'Henrietta', quip: 'Just a regular chicken. Probably.', body: white, wing: mix(white, c('yellow', 0.1), 0.16), tips: mix(white, c('yellow', 0.05), 0.3), pitch: 1 },
+  { name: 'Chick Norris', quip: 'Small. Yellow. Undefeated.', body: yel, wing: c('yellow', 0.35), pitch: 1.6, size: 0.78, head: 1.3, comb: 'tuft', coat: 'fluff', wattle: 0, brow: ink, lid: 0.3,
+    extraBody: () => [   // a black belt, naturally
+      place(new THREE.CylinderGeometry(0.385, 0.375, 0.085, 20).scale(1, 1, 1.17), ink, 0, 0.42, 0.02), O(0.055, 0.05, 0.04, ink, 0, 0.42, -0.43), [1, -1].map(s => B(0.055, 0.2, 0.025, ink, s * 0.055, 0.32, -0.44, 0.12, 0, s * 0.4)), [1, -1].map(s => B(0.058, 0.025, 0.03, yel, s * 0.086, 0.245, -0.448, 0.12, 0, s * 0.4))] },
+  { name: 'Princess Lay-a', quip: 'Help me, Eggy-Wan!', body: c('magenta', 0.45), wing: c('magenta', 0.1), tips: c('magenta', 0.72), pitch: 1.25, comb: 'none', lashes: true,
+    extraHead: () => [[1, -1].flatMap(s => [O(0.075, 0.14, 0.14, brown, s * 0.225, 0.3, 0.07), TO(0.105, 0.032, c('orange', -0.45), s * 0.27, 0.3, 0.07, 0, Math.PI / 2), TO(0.05, 0.028, c('orange', -0.35), s * 0.3, 0.3, 0.07, 0, Math.PI / 2)]), O(0.205, 0.12, 0.2, brown, 0, 0.42, 0.035), ruff(12, 0.02, 0.2, 0.075, 0.17, white, white, 0.55)],
+    extraBody: () => [place(new THREE.CylinderGeometry(0.372, 0.36, 0.06, 20).scale(1, 1, 1.17), steel, 0, 0.42, 0.02), [-0.13, 0, 0.13].map(x => O(0.045, 0.045, 0.03, white, x, 0.42, -0.42 + Math.abs(x) * 0.2))] },
+  { name: 'Count Cluckula', quip: 'He vants to peck your corn.', body: c('muted', -0.45), wing: c('muted', -0.1), tips: c('muted', 0.12), pitch: 0.7, lid: 0.42, tail: 0, cape: true,
+    extraBody: () => [
+      // the cape: dark outside, scarlet within, bat-wing points along the hem; and a collar to swoop about in
+      [[night, 0], [red, 0.018]].flatMap(([color, d]) => [
+        sculpt(new THREE.CylinderGeometry(0.3 - d, 0.5 - d, 0.62, 30, 5, true, -1.5, 3), v => { const t = 0.5 - v.y / 0.62, a = Math.atan2(v.x, v.z); v.y += Math.abs(Math.sin(a * 5.236)) * 0.11 * t * t; v.x *= d ? -1.12 : 1.12; v.z = v.z * (1.05 + t * 0.12) + 0.02 + Math.max(0, Math.cos(a)) * Math.sin(t * Math.PI) * 0.11; }, color, 0, 0.51, 0),
+        sculpt(new THREE.CylinderGeometry(0.37 - d, 0.24 - d, 0.3, 24, 3, true, -1.9, 3.8), v => { const t = v.y / 0.3 + 0.5, a = Math.abs(Math.atan2(v.x, v.z)); v.y += t * (a > 1.2 ? (a - 1.2) * 0.22 : 0); if (d) v.x *= -1; }, color, 0, 0.93, -0.16)]),
+      sculpt(new THREE.SphereGeometry(1, 16, 8), v => v.set(v.x * 0.33, v.y * 0.07, v.z * 0.33), night, 0, 0.8, 0),
+      O(0.065, 0.065, 0.03, gold, 0, 0.56, -0.41), O(0.038, 0.038, 0.03, red, 0, 0.56, -0.432)],
+    extraHead: () => [[0.045, -0.045].map(x => CO(0.022, 0.11, white, x, 0.11, -0.29, Math.PI)), O(0.17, 0.09, 0.17, ink, 0, 0.42, 0.02), CO(0.07, 0.17, ink, 0, 0.385, -0.15, Math.PI + 0.35)] },
+  { name: 'Robo-Rooster', quip: 'BOCK. BOCK. DOES NOT COMPUTE.', body: steel, wing: c('cyan'), pitch: 0.85, comb: 'antenna', metal: true, coat: 'robot', leg: grey, beak: gold, wattle: 0, face: grey, eye: c('cyan', 0.6), lid: 0 },
+  { name: 'Zom-beak', quip: 'Graaaaains... graaaaains...', body: c('green', -0.1), wing: c('green', -0.45), tips: c('green', 0.2), pitch: 0.55, comb: 'bent', coat: 'moulting', leg: c('green', -0.4), beak: mix(orange, c('green', -0.4), 0.45), face: c('magenta', -0.35), eye: c('yellow', 0.65), lid: 0.38, odd: true,
+    extraBody: () => [
+      // a patch gone from his front, ribs and all
+      O(0.16, 0.13, 0.05, c('magenta', -0.55), 0.1, 0.44, -0.375, 0, -0.25), [-0.065, 0, 0.065].map(y => again(TO(0.13, 0.017, bone, 0, 0, 0, Math.PI / 2), 0.085, 0.44 + y, -0.3)),
+      // stitched up across the back
+      B(0.36, 0.025, 0.03, ink, 0.02, 0.795, 0.08, 0, 0.4), [-0.13, -0.045, 0.045, 0.13].map(x => B(0.025, 0.03, 0.13, ink, 0.02 + x * 0.92, 0.8, 0.08 - x * 0.39, 0, 0.4)),
+      CY(0.025, 0.025, 0.2, bone, -0.16, 0.8, 0.27, 0.5, 0, 0.5), O(0.04, 0.035, 0.035, bone, -0.22, 0.88, 0.32), O(0.04, 0.035, 0.035, bone, -0.18, 0.9, 0.33)],
+    extraHead: () => [B(0.17, 0.02, 0.025, ink, -0.03, 0.455, -0.115, -0.6, 0, 0.2), [-0.06, 0, 0.06].map(x => B(0.02, 0.07, 0.025, ink, -0.03 + x, 0.457 + x * 0.2, -0.12, -0.6, 0, 0.2))] },
+  { name: 'Big Bertha', quip: 'She IS the traffic.', body: orange, wing: c('orange', -0.35), tips: c('yellow', 0.3), pitch: 0.45, fat: 1.32, size: 1.06, tail: 1.2, lashes: true, lid: 0.32,
+    extraHead: () => [O(0.27, 0.13, 0.25, orange, 0, 0, -0.02), Array.from({ length: 16 }, (_, i) => { const a = i / 16 * Math.PI * 2; return O(0.043, 0.043, 0.043, white, Math.sin(a) * 0.285, -0.02 - Math.max(0, -Math.cos(a)) * 0.05, Math.cos(a) * 0.27 - 0.02); })] },   // her good pearls
+  { name: 'Disco Drumstick', quip: 'Stayin\' a-hive. A-coop. Alive!', body: white, wing: white, pitch: 1.1, comb: 'mohawk', disco: true, tail: 1.4, lid: 0,
+    extraFace: () => [[1, -1].flatMap(s => [O(0.045, 0.1, 0.13, ink, s * 0.225, 0.345, -0.12), TO(0.115, 0.018, gold, s * 0.235, 0.345, -0.12, 0, Math.PI / 2), B(0.025, 0.03, 0.2, gold, s * 0.215, 0.38, 0.05)]), B(0.4, 0.035, 0.03, gold, 0, 0.375, -0.2)],
+    extraHead: () => [Array.from({ length: 22 }, (_, i) => { const a = i / 22 * Math.PI * 2, f = Math.max(0, -Math.cos(a)); return O(0.024, 0.024, 0.024, gold, Math.sin(a) * 0.265, -0.05 - f * f * 0.1, Math.cos(a) * 0.27 - f * f * 0.05); }), O(0.09, 0.09, 0.03, gold, 0, -0.22, -0.335), O(0.055, 0.055, 0.03, white, 0, -0.22, -0.35)] },
   // In honour of Luke Bell (1990-2022), Wyoming cowboy and honky-tonk singer, and named for his song
   // "Rooster Jim", which he played live: https://www.youtube.com/watch?v=ysOoW6hHzsQ
-  { name: 'Rooster Jim', quip: 'Straight out of a Luke Bell song.', body: c('orange', -0.42), wing: c('orange', -0.66), pitch: 0.8, comb: 'rooster', tail: 0.8, size: 1.1, guitar: true, jim: true,
-    extraHead: () => [B(0.46, 0.2, 0.42, orange, 0, 0.04, 0.01), B(0.43, 0.16, 0.39, orange, 0, 0.17, 0.01), B(0.5, 0.1, 0.46, blu, 0, -0.06, 0), CO(0.17, 0.24, blu, 0, -0.16, -0.22, Math.PI), [[0.1, -0.1], [-0.1, -0.1], [0, -0.17]].map(([x, y]) => S(0.022, 0.022, 0.02, white, x, y + 0.03, -0.245))],
+  { name: 'Rooster Jim', quip: 'Straight out of a Luke Bell song.', body: c('orange', -0.42), wing: c('orange', -0.66), tips: c('orange', -0.1), pitch: 0.8, comb: 'rooster', tail: 0, size: 1.1, guitar: true, jim: true, lid: 0.25, wattle: 1.35,
+    extraHead: () => [ruff(14, 0.2, 0.17, 0.06, 0.24, c('yellow', 0.1), orange, 0.3), ruff(14, 0.08, 0.2, 0.07, 0.24, orange, c('orange', -0.12), 0.4),
+      // a bandana, knotted behind
+      place(new THREE.CylinderGeometry(0.235, 0.265, 0.1, 16), blu, 0, -0.03, 0), sculpt(new THREE.ConeGeometry(0.2, 0.26, 12), v => { v.z *= 0.4; }, blu, 0, -0.14, -0.22, Math.PI - 0.15), [[0.1, -0.07], [-0.1, -0.07], [0, -0.15], [0.045, -0.06], [-0.05, -0.1]].map(([x, y]) => O(0.018, 0.018, 0.015, white, x, y, -0.297 + Math.abs(x) * 0.25)), O(0.05, 0.045, 0.045, blu, 0, -0.02, 0.27)],
     extraBody: () => [
       // sickle feathers, arching up and over
-      [-0.2, -0.07, 0.07, 0.2].flatMap((x, i) => [B(0.09, 0.42, 0.13, i % 2 ? c('cyan', -0.45) : c('green', -0.55), x, 0.86, 0.42, 0.35), B(0.085, 0.34, 0.12, i % 2 ? c('cyan', -0.3) : c('green', -0.4), x * 1.25, 1.1, 0.58, 1), B(0.07, 0.26, 0.09, i % 2 ? c('cyan', -0.45) : c('green', -0.55), x * 1.4, 1.08, 0.78, 2.1)]),
+      [-0.2, -0.07, 0.07, 0.2].flatMap((x, i) => [Array.from({ length: 5 }, (_, j) => { const a = 0.15 + j * 0.48, y = [0.72, 0.95, 1.12, 1.19, 1.14][j], z = [0.36, 0.42, 0.54, 0.72, 0.9][j] - (i % 2) * 0.05; return Q(0.075 - j * 0.006, 0.31 - j * 0.015, i % 2 ? c('cyan', -0.5) : c('green', -0.6), i % 2 ? c('cyan', -0.2) : c('green', -0.3), x * (1 + j * 0.14), y, z, a); })]),
       // the guitar, slung across his back
-      [[-0.11, 0.55, 0.23], [0.06, 0.65, 0.17]].map(([x, y, r]) => [CY(r, r, 0.12, c('yellow', -0.05), x, y, 0.47, Math.PI / 2), CY(r * 0.94, r * 0.94, 0.135, c('yellow', 0.25), x, y, 0.47, Math.PI / 2)]),
-      CY(0.07, 0.07, 0.15, ink, -0.02, 0.6, 0.47, Math.PI / 2), B(0.07, 0.5, 0.05, brown, 0.36, 0.835, 0.5, 0, 0, -1.03), B(0.1, 0.16, 0.06, ink, 0.61, 0.985, 0.5, 0, 0, -1.03), B(0.16, 0.04, 0.05, brown, -0.18, 0.5, 0.54, 0, 0, 0.54), B(0.66, 0.06, 0.74, brown, 0, 0.62, 0, 0, 0, 0.35)] },
+      [[-0.11, 0.55, 0.23], [0.06, 0.65, 0.17]].map(([x, y, r]) => [place(new THREE.CylinderGeometry(r, r, 0.12, 18), c('yellow', -0.3), x, y, 0.5, Math.PI / 2), place(new THREE.CylinderGeometry(r * 0.93, r * 0.93, 0.135, 18), c('yellow', 0.2), x, y, 0.5, Math.PI / 2)]),
+      CY(0.07, 0.07, 0.15, ink, -0.02, 0.6, 0.5, Math.PI / 2), B(0.07, 0.5, 0.05, brown, 0.36, 0.835, 0.53, 0, 0, -1.03), B(0.1, 0.16, 0.06, ink, 0.61, 0.985, 0.53, 0, 0, -1.03), B(0.16, 0.04, 0.05, brown, -0.18, 0.5, 0.57, 0, 0, 0.54),
+      [-0.018, 0, 0.018].map(o => F(0.8, 0.006, 0.006, bone, 0.2 + o * 0.5, 0.735 - o, 0.575, 0, 0, 0.54)), [0.55, 0.67].map(x => [1, -1].map(s => O(0.018, 0.018, 0.018, steel, x + s * 0.03, 0.95 + (x - 0.55) * 0.6 - s * 0.05, 0.53))),
+      place(new THREE.TorusGeometry(0.4, 0.028, 6, 24).scale(0.98, 0.86, 1.6), brown, 0, 0.54, 0.02, 0, 0.75, 0.1)] },
 ];
+const crest = (points, color, lean = 0) => [O(0.035, 0.07, 0.19, color, 0, 0.47, 0), points.map(([z, y, h]) => O(0.036, h, 0.062, color, 0, y, z, lean))];
 const COMBS = {
-  classic: () => [-0.12, 0, 0.12].map((z, i) => B(0.08, [0.16, 0.22, 0.15][i], 0.11, red, 0, 0.54, z - 0.02)),
-  rooster: () => [-0.17, -0.07, 0.03, 0.13].map((z, i) => B(0.08, [0.2, 0.3, 0.27, 0.17][i], 0.1, red, 0, 0.56 + [0, 0.04, 0.03, 0][i], z - 0.01, 0.12)),
-  mohawk: () => [-0.16, -0.05, 0.06, 0.17].map((z, i) => CO(0.08, 0.36, [red, yel, grn, blu][i], 0, 0.63, z, (z) * 2)),
-  tuft: () => [-0.5, 0, 0.5].map(a => CO(0.03, 0.2, yel, a * 0.12, 0.57, 0, 0, 0, -a)),
-  antenna: () => [CY(0.02, 0.02, 0.28, grey, 0, 0.6, 0), S(0.07, 0.07, 0.07, red, 0, 0.76, 0)],
-  bent: () => [B(0.08, 0.2, 0.11, c('red', -0.4), 0.05, 0.53, -0.1, 0, 0, -0.7), B(0.08, 0.14, 0.1, c('red', -0.4), 0, 0.53, 0.06)],
+  classic: () => crest([[-0.14, 0.52, 0.09], [-0.04, 0.55, 0.12], [0.06, 0.545, 0.11], [0.15, 0.51, 0.08]], red, 0.12),
+  rooster: () => crest([[-0.18, 0.53, 0.11], [-0.09, 0.58, 0.16], [0.01, 0.61, 0.18], [0.11, 0.59, 0.15], [0.2, 0.54, 0.1]], red, 0.22),
+  mohawk: () => [-0.16, -0.08, 0, 0.08, 0.16].map((z, i) => again(Q(0.075, 0.36 - Math.abs(z) * 0.4, [red, orange, yel, grn, blu][i], WHITE, 0, 0, 0, 0, Math.PI / 2), 0, 0.42, z, z * 3)),
+  tuft: () => [-0.6, -0.2, 0.25, 0.65].map((a, i) => Q(0.035, 0.2 + (i % 2) * 0.05, yel, c('yellow', 0.5), a * 0.05, 0.44, 0, 0.25 - (i % 2) * 0.4, 0, -a)),
+  antenna: () => [CY(0.06, 0.08, 0.05, grey, 0, 0.49, 0), CY(0.018, 0.018, 0.28, grey, 0, 0.62, 0), TO(0.045, 0.012, gold, 0, 0.62, 0, Math.PI / 2), O(0.065, 0.065, 0.065, red, 0, 0.79, 0)],
+  bent: () => [O(0.035, 0.06, 0.15, c('red', -0.4), 0, 0.47, 0), O(0.035, 0.12, 0.055, c('red', -0.4), 0.08, 0.53, -0.09, 0, 0, -0.9), O(0.036, 0.08, 0.055, c('red', -0.4), 0, 0.52, 0.03), O(0.033, 0.05, 0.05, c('red', -0.5), 0, 0.5, 0.13)],
   none: () => [B(0.01, 0.01, 0.01, red, 0, 0.3, 0)],
+};
+
+// A plump body: chest low and full, rump narrower and tipped up. Takes a point on a unit ball.
+function plump(v) {
+  const k = (Math.abs(v.x) ** 2.4 + Math.abs(v.y) ** 2.4 + Math.abs(v.z) ** 2.4) ** (-1 / 2.4), back = Math.max(0, v.z), front = Math.max(0, -v.z);
+  return v.set(v.x * k * 0.345 * (1 - back * back * 0.32), 0.5 + v.y * k * 0.29 * (1 - back * 0.12) + back * back * 0.14 - front * 0.03, 0.02 + v.z * k * 0.41);
+}
+const SHAPES = {
+  body(k) {
+    const under = mix(k.body, k.disco ? c('muted', 0.5) : c('orange', -0.5), 0.2), tips = k.tips ?? mix(k.body, WHITE, 0.35), tail = k.tail ?? 1, fluff = k.coat === 'fluff';
+    if (k.coat === 'robot') return [B(0.62, 0.42, 0.68, steel, 0, 0.53, 0), B(0.5, 0.16, 0.54, grey, 0, 0.28, 0.02), B(0.64, 0.035, 0.7, c('cyan', -0.25), 0, 0.42, 0), B(0.42, 0.28, 0.03, grey, 0, 0.55, -0.345),
+      place(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 16), bone, -0.07, 0.57, -0.365, Math.PI / 2), TO(0.1, 0.018, gold, -0.07, 0.57, -0.38), B(0.016, 0.085, 0.015, red, -0.05, 0.6, -0.39, 0, 0, -0.6), [red, gold, grn].map((color, i) => O(0.024, 0.024, 0.02, color, 0.12, 0.64 - i * 0.07, -0.365)),
+      [1, -1].flatMap(s => [0.27, -0.27].flatMap(z => [0.68, 0.49].map(y => O(0.022, 0.026, 0.026, ink, s * 0.312, y, z)))), [-0.12, 0, 0.12].map(z => B(0.36, 0.02, 0.05, ink, 0, 0.742, z + 0.06)),
+      [-0.8, -0.4, 0, 0.4, 0.8].map((a, i) => again(B(0.11, 0.5 - Math.abs(a) * 0.12, 0.03, i % 2 ? steel : c('cyan'), 0, 0.25, 0, 0, 0, 0), 0, 0.62, 0.32, 0.55, 0, -a)), CY(0.07, 0.07, 0.62, grey, 0, 0.66, 0.34, 0, 0, Math.PI / 2),
+      [1, -1].map(s => [CY(0.035, 0.035, 0.18, grey, s * 0.2, 0.3, 0.38, Math.PI / 2 - 0.3), CY(0.045, 0.045, 0.03, ink, s * 0.2, 0.325, 0.46, Math.PI / 2 - 0.3)])];
+    const parts = [sculpt(new THREE.SphereGeometry(1, 22, 16), plump, v => mix(k.body, under, clamp(0.35 - v.y, 0, 1)))], d = new V3();
+    if (fluff) {
+      for (let i = 0; i < 46; i++) { const h = 0.9 - i / 46 * 1.7, a = i * 2.4, r = Math.sqrt(1 - h * h); if (h > -0.45 && h < 0.3) continue; plump(d.set(Math.sin(a) * r, h, Math.cos(a) * r)); parts.push(again(Q(0.05, 0.13, k.body, tips, 0, -0.03, 0, Math.PI - h * 1.1 - 0.35), d.x, d.y, d.z, 0, a)); }
+      parts.push([-0.35, 0, 0.35].map(a => Q(0.06, 0.24, k.body, tips, 0, 0.6, 0.34, 0.75, 0, -a)));
+      return parts;
+    }
+    // The coat: rows of feathers laid like roof tiles, lowest first
+    [-0.45, -0.12, 0.2, 0.5, 0.78].forEach((h, row) => {
+      const n = [13, 15, 15, 13, 9][row], r = Math.sqrt(1 - h * h);
+      for (let i = 0; i < n; i++) {
+        if (k.coat === 'moulting' && (i * 7 + row * 5) % 11 < 4) continue;
+        const a = (i + row % 2 / 2) / n * Math.PI * 2; if (k.cape && Math.cos(a) > 0) continue;
+        plump(d.set(Math.sin(a) * r, h, Math.cos(a) * r));
+        parts.push(again(Q(0.085, 0.22, mix(k.body, under, 0.75), mix(k.body, tips, 0.55), 0, 0, 0, Math.PI - h * 1.05 - 0.14), d.x, d.y + 0.03, d.z, 0, a));
+      }
+    });
+    // The tail: two fans, the back one taller
+    if (tail) [[[-0.85, -0.51, -0.17, 0.17, 0.51, 0.85], 0.5, 0.5, 0.34, k.wing], [[-0.6, -0.3, 0, 0.3, 0.6], 0.4, 0.75, 0.37, k.body]].forEach(([fan, l, tilt, z, color], j) => fan.forEach((a, i) => {
+      if (k.coat === 'moulting' && (i + j) % 3 === 1) return;
+      parts.push(again(Q(0.085, (l - Math.abs(a) * 0.1) * tail, mix(color, under, 0.4), tips, 0, 0, 0, 0, 0, -a), 0, 0.62, z, tilt));
+    }));
+    return parts;
+  },
+  wing(k) {
+    if (k.coat === 'robot') return [B(0.07, 0.26, 0.42, k.wing, 0, -0.12, 0.02), CY(0.09, 0.09, 0.1, grey, 0, 0, -0.08, 0, 0, Math.PI / 2), [0, 1, 2].map(i => B(0.045, 0.1, 0.32 - i * 0.05, i % 2 ? k.wing : steel, 0, -0.05 - i * 0.1, 0.28, 0.25))];
+    const tips = k.tips ?? mix(k.wing, WHITE, 0.4), n = k.coat === 'fluff' ? 3 : 5, long = k.coat === 'fluff' ? 0.7 : 1, dark = mix(k.wing, BLACK, 0.14);
+    const row = (count, y, z, l, w, x, color) => Array.from({ length: count }, (_, i) => again(Q(w, l * long * (1 - i * 0.07), dark, color, 0, 0, 0, 0, Math.PI / 2), x, y - i * 0.052, z - i * 0.035, 1.5 + i * 0.2));
+    return [O(0.06, 0.16, 0.22, k.wing, 0, -0.09, 0), row(n, -0.03, 0.02, 0.46, 0.062, 0, tips), [1, -1].map(s => row(n - 1, -0.02, -0.06, 0.3, 0.058, s * 0.032, mix(k.wing, tips, 0.35))), [1, -1].map(s => row(n - 2, -0.02, -0.12, 0.2, 0.055, s * 0.052, k.wing))];
+  },
+  head(k) {
+    if (k.coat === 'robot') return [B(0.4, 0.34, 0.36, steel, 0, 0.3, 0), [0.1, 0.04, -0.02].map((y, i) => place(new THREE.CylinderGeometry(0.15 + i * 0.015, 0.15 + i * 0.015, 0.045, 16), i % 2 ? steel : grey, 0, y, 0)), B(0.42, 0.03, 0.38, c('cyan', -0.25), 0, 0.42, 0), [1, -1].map(s => CY(0.05, 0.05, 0.05, gold, s * 0.21, 0.27, 0.08, 0, 0, Math.PI / 2))];
+    const tips = k.tips ?? mix(k.body, WHITE, 0.35), profile = [[0, -0.16], [0.24, -0.16], [0.225, -0.06], [0.19, 0.06], [0.185, 0.15], [0.2, 0.24], [0.205, 0.32], [0.185, 0.4], [0.13, 0.46], [0.06, 0.485], [0, 0.49]].map(([x, y]) => new THREE.Vector2(x, y));
+    if (k.coat === 'fluff') return [O(0.215, 0.225, 0.205, k.body, 0, 0.27, 0), O(0.17, 0.12, 0.16, k.body, 0, 0.08, 0.02)];
+    const skull = sculpt(new THREE.LatheGeometry(profile, 18), v => v, k.body);
+    return k.jim ? skull : [skull, ruff(11, 0.13, 0.165, 0.06, 0.19, k.body, mix(k.body, tips, 0.6), 0.25), ruff(13, 0.03, 0.195, 0.07, 0.21, k.body, tips, 0.42)];
+  },
+  face(k) {
+    const beak = k.beak ?? orange, patch = k.face ?? red, eye = k.eye ?? white;
+    return [
+      k.coat === 'robot' ? [CO(0.1, 0.26, beak, 0, 0.23, -0.29, -Math.PI / 2)]
+        : sculpt(new THREE.SphereGeometry(1, 12, 10), v => { const t = (1 - v.z) / 2; v.set(v.x * 0.1 * (1.1 - t * 0.5), v.y * (v.y < 0 ? 0.035 : 0.075) * (1.1 - t * 0.35) - t ** 3 * 0.045, v.z * 0.15); }, v => mix(beak, c('yellow', 0.4), clamp(v.y * 0.5, 0, 1)), 0, 0.225, -0.235),
+      [1, -1].map(s => [k.coat === 'robot' ? [] : O(0.013, 0.012, 0.022, mix(beak, BLACK, 0.6), s * 0.052, 0.262, -0.285), k.coat === 'fluff' ? O(0.03, 0.035, 0.045, c('orange', 0.15), s * 0.178, 0.2, -0.09) : O(0.05, 0.085, 0.095, patch, s * 0.158, 0.25, -0.085),
+        O(0.07, k.odd && s < 0 ? 0.125 : 0.105, k.odd && s < 0 ? 0.115 : 0.095, eye, s * 0.165, 0.34, -0.1),
+        k.brow ? B(0.07, 0.04, 0.2, k.brow, s * 0.22, 0.455, -0.13, -0.4) : [],
+        k.lashes ? [0, 1, 2].map(i => CO(0.013, 0.09, ink, s * 0.235, 0.435 - i * 0.02, -0.13 - i * 0.035, -0.5 - i * 0.35, 0, -s * 0.6)) : []]),
+      k.extraFace?.() ?? []];
+  },
+  jaw(k) {
+    const w = k.wattle ?? 1, beak = mix(k.beak ?? orange, BLACK, 0.2);
+    return [O(0.065, 0.03, 0.115, beak, 0, 0.005, -0.08), w ? [1, -1].map(s => O(0.04 * w, 0.085 * w, 0.038 * w, k.face ?? red, s * 0.042, -0.065 * w, -0.035, 0, 0, s * 0.18)) : []];
+  },
+  thigh: k => k.coat === 'robot' ? [B(0.13, 0.12, 0.14, k.wing, 0, 0.01, 0)] : [O(0.105, 0.115, 0.125, mix(k.body, c('orange', -0.5), k.disco ? 0 : 0.1), 0, 0.015, 0.01)],
+  leg(k) {
+    const color = k.leg ?? orange, dark = mix(color, BLACK, 0.45);
+    const toe = (a, l) => [again(CY(0.02, 0.032, l, color, 0, 0, -l / 2, -Math.PI / 2), 0, -0.2, 0, 0, a), again(CO(0.02, 0.055, dark, 0, -0.004, -l - 0.02, -Math.PI / 2), 0, -0.2, 0, 0, a)];
+    return [CY(0.034, 0.03, 0.22, color, 0, -0.1, 0), O(0.045, 0.035, 0.045, color, 0, -0.19, 0), toe(0, 0.19), toe(0.55, 0.16), toe(-0.55, 0.16), toe(Math.PI, 0.09)];
+  },
 };
 // Hats sit on the origin, brim down.
 const HATS = [
@@ -671,6 +968,17 @@ const HATS = [
   { name: 'Viking helmet', parts: () => [place(new THREE.SphereGeometry(0.28, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), steel), TO(0.27, 0.04, yel, 0, 0.03, 0, Math.PI / 2), [1, -1].flatMap(s => [CY(0.06, 0.08, 0.2, c('yellow', 0.5), s * 0.33, 0.14, 0, 0, 0, -s * 1.2), CO(0.06, 0.28, c('yellow', 0.5), s * 0.45, 0.29, 0, 0, 0, -s * 0.25)])] },
   { name: 'Traffic cone', parts: () => [B(0.52, 0.05, 0.52, orange, 0, 0.03, 0), CY(0.05, 0.2, 0.56, orange, 0, 0.32, 0), CY(0.12, 0.155, 0.12, white, 0, 0.3, 0), CY(0.075, 0.09, 0.07, white, 0, 0.46, 0)] },
   { name: 'Fried egg', parts: () => [S(0.34, 0.04, 0.28, white, 0, 0.05, 0), S(0.16, 0.035, 0.15, white, 0.24, 0.02, 0.14, 0, 0, -0.3), S(0.16, 0.035, 0.15, white, -0.22, 0.03, -0.14, 0, 0, 0.3), S(0.13, 0.11, 0.13, yel, 0.02, 0.09, 0)] },
+  { name: 'Santa hat', parts: () => {
+    const fur = mix(white, c('blue', 0.65), 0.1), trim = c('red', -0.18), cap = c('red', 0.05);
+    const tip = [-0.45, 0.115, 0.19];
+    return [
+      TO(0.225, 0.072, white, 0, 0.04, 0, Math.PI / 2),
+      Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2; return O(0.084, 0.076, 0.084, i % 2 ? white : fur, Math.cos(a) * 0.23, 0.045 + (i % 2) * 0.012, Math.sin(a) * 0.23); }),
+      bend(0.235, 0.028, (p, t) => p.set(-0.05 * t - 0.38 * t * t, 0.04 + Math.sin(t * Math.PI * 0.88) * 0.44 - t * t * 0.06, 0.18 * t * t), new V3(0.4, 0, 0.916), trim, cap),
+      O(0.095, 0.095, 0.095, white, ...tip),
+      [[0.055, 0.02, 0], [-0.05, 0.03, 0.02], [0, 0.055, -0.02], [0.02, -0.05, 0.03], [0, 0, 0.055], [-0.02, -0.02, -0.05]].map(([dx, dy, dz], i) => O(0.056, 0.056, 0.056, i % 2 ? white : fur, tip[0] + dx, tip[1] + dy, tip[2] + dz)),
+    ];
+  } },
 ];
 
 const JOKES = [
@@ -737,6 +1045,7 @@ const TUNE = [0, null, 4, 2, 4, null, 7, null, 9, 7, 4, null, 2, null, 4, null, 
 let herdNoise = 0, herdRate = 1, noteAt = 0, noteNumber = 0;
 function music() {
   if (!audible()) return;
+  if (dancing()) return funk();
   if (noteAt < _audio.currentTime) noteAt = _audio.currentTime + 0.05;
   while (noteAt < _audio.currentTime + 0.12) {
     const i = noteNumber++ % TUNE.length, root = world.root, semi = n => root * 2 ** (n / 12);
@@ -750,7 +1059,7 @@ function music() {
 // ---- State -------------------------------------------------------------------------------------
 const look = { chicken: 0, hat: 1, level: 0 };
 let unlocked = 0, level = 0, world = WORLDS[0], rows = [], finishRow = 0, T = 0, lives = 3, corn = 0, phase = 'play', phaseTime = 0, furthest = 0, killer = '', jokeNumber = 0;
-let story = null, hearts, moonLaunch = { ignited: false, blasted: false };
+let story = null, hearts, moonLaunch = { ignited: false, blasted: false }, cobs = 0, feast = null, floorShow;           // cobs: how many this world has; feast: the dance for finding every one
 let levelRoot, chicken, halo, parts = {}, egg, flyingHat, feathers, puffs, bits, air, edges, chicks = [], lamps, gullShadow, pteroShadow;
 const me = { x: 0, row: 0, fromX: 0, fromRow: 0, toX: 0, toRow: 0, t: 1, ride: null, offset: 0, facing: 0, turn: 0, squash: 0, idle: 0, rest: 0, held: 0, queue: null, safe: { x: 0, row: 0 }, flap: 0 };
 const eye = new V3(0, 10, 10), aim = new V3(), offset = new V3(0, 12, 10);
@@ -767,15 +1076,16 @@ function dress() {
     : new THREE.MeshLambertMaterial({ vertexColors: true });
   const add = (key, list, parent, x = 0, y = 0, z = 0, material = skin) => { const m = model(key, list, { material }); m.position.set(x, y, z); parent.add(m); return m; };
   const body = parts.body = new THREE.Group(); chicken.add(body);
-  const torso = add(`body${id}`, () => [B(0.62, 0.48, 0.7, k.body, 0, 0.5, 0), B(0.5, 0.2, 0.5, k.body, 0, 0.3, 0.02), [-0.13, 0, 0.13].map((x, i) => B(0.12, (i === 1 ? 0.48 : 0.38) * tail, 0.16, i === 1 ? k.body : k.wing, x, 0.78, 0.4, 0.45)), k.extraBody?.() ?? []], body);
+  const torso = add(`body${id}`, () => [SHAPES.body(k), k.extraBody?.() ?? []], body);
   torso.scale.x = fat;
-  parts.wings = [1, -1].map(s => add(`wing${id}`, () => [B(0.1, 0.32, 0.46, k.wing, 0, -0.13, 0.03), B(0.09, 0.2, 0.2, k.wing, 0, -0.16, 0.28)], body, s * 0.34 * fat, 0.64, 0));
-  parts.legs = [1, -1].map(s => add('leg', () => [B(0.07, 0.24, 0.07, orange, 0, -0.1, 0), B(0.2, 0.05, 0.22, orange, 0, -0.2, -0.05)], chicken, s * 0.15 * fat, 0.23, 0, paint));
+  parts.wings = [1, -1].map(s => add(`wing${id}`, () => SHAPES.wing(k), body, s * 0.35 * fat, 0.64, 0));
+  parts.legs = [1, -1].map(s => { const leg = add(`leg${id}`, () => SHAPES.leg(k), chicken, s * 0.15 * fat, 0.23, 0, paint); add(`thigh${id}`, () => SHAPES.thigh(k), leg); return leg; });
   const head = parts.head = new THREE.Group(); head.position.set(0, 0.66, -0.24); head.scale.setScalar(k.head ?? 1); body.add(head);
-  add(`head${id}`, () => [B(0.4, 0.5, 0.36, k.body, 0, 0.22, 0), k.extraHead?.() ?? []], head);
-  add('face', () => [B(0.17, 0.12, 0.22, orange, 0, 0.22, -0.26), [1, -1].map(s => S(0.07, 0.11, 0.1, white, s * 0.185, 0.34, -0.11))], head, 0, 0, 0, paint);
-  parts.jaw = add('jaw', () => [B(0.12, 0.07, 0.17, c('orange', -0.2), 0, -0.01, -0.09), B(0.1, 0.17, 0.08, red, 0, -0.1, -0.05)], head, 0, 0.16, -0.16, paint);
-  parts.pupils = [1, -1].map(s => add('pupil', () => [S(0.035, 0.055, 0.05, ink)], head, s * 0.235, 0.34, -0.14, paint));
+  add(`head${id}`, () => [SHAPES.head(k), k.extraHead?.() ?? []], head);
+  add(`face${id}`, () => SHAPES.face(k), head, 0, 0, 0, paint);
+  parts.jaw = add(`jaw${id}`, () => SHAPES.jaw(k), head, 0, 0.16, -0.16, paint);
+  parts.pupils = [1, -1].map(s => add(`pupil${s}`, () => [O(0.024, 0.056, 0.05, ink), O(0.01, 0.018, 0.017, WHITE, s * 0.019, 0.022, -0.014)], head, s * 0.222, 0.34, -0.14, paint));
+  parts.lids = [1, -1].map(s => add(`lid${id}`, () => [O(0.088, 0.115, 0.108, k.coat === 'robot' ? grey : mix(k.body, BLACK, 0.12), 0, -0.115, 0)], head, s * 0.165, 0.455, -0.1));   // hung from the top, so stretching one shuts the eye
   if (!hat.parts) add(`comb-${k.comb ?? 'classic'}`, COMBS[k.comb ?? 'classic'], head, 0, 0, 0, paint);
   parts.magazine = k.jim ? add('magazine', PROPS.magazine, chicken, 0, 0.55, -0.82, paint) : null;
   parts.buttFlame = add('buttflame', PROPS.buttflame, body, 0, 0.44, 0.34, glowPaint);
@@ -862,7 +1172,7 @@ function padKey(name) {
   if (name in { up: 1, down: 1, left: 1, right: 1 }) return { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[name];
   if (name === 'a') return playing ? 'KeyF' : state === 'paused' ? 'Escape' : 'Space';
   if (name === 'x') return 'KeyX';
-  if (name === 'y') return state === 'title' ? 'KeyR' : null;
+  if (name === 'y') return state === 'title' ? 'KeyR' : state === 'paused' ? 'KeyC' : null;
   if (name === 'b') return state === 'paused' ? 'Escape' : state === 'over' ? 'KeyC' : null;
   if (name === 'start') return state === 'playing' || state === 'paused' ? 'Escape' : 'Space';
   return state === 'paused' ? 'KeyQ' : state === 'playing' ? null : 'Escape';   // back: out to Game Vibes
@@ -955,7 +1265,19 @@ function mergeRowProps(list, cast) {
   return mesh;
 }
 
+// Can the chicken walk to this square, going round the scenery?
+function strollTo(x, i) {
+  const seen = new Set(['0,0']), todo = [[0, 0]];
+  while (todo.length) {
+    const [a, b] = todo.pop(); if (a === x && b === i) return true;
+    for (const [p, q] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]) if (Math.abs(p) <= EDGE && q >= 0 && q < finishRow && !seen.has(`${p},${q}`) && !rowAt(q).blocked.has(p)) { seen.add(`${p},${q}`); todo.push([p, q]); }
+  }
+  return false;
+}
+// How much harder each world is than the one before: 0 never gets harder, 1 is a real scramble by the second lap.
+const RAMP = 0.4;
 function buildLevel(n) {
+  const hard = n * RAMP;
   level = n; world = worldAt(n); T = 0;
   trailDust = mix(world.road, WHITE, 0.45);
   for (const g of levelGeos) g.dispose();
@@ -966,17 +1288,17 @@ function buildLevel(n) {
   air.material.color.copy(world.air.color); air.material.size = world.air.size;
 
   // Decide the order of the rows: gentle openings, then groups of danger with a rest between.
-  const plan = ['grass', 'grass', 'grass'], groups = 4 + Math.min(n, 5);
+  const plan = ['grass', 'grass', 'grass'], groups = 4 + Math.min(Math.round(hard), 5);
   let last = '';
   for (let g = 0; g < groups; g++) {
-    const longest = Math.min(5, 1 + Math.floor((g + n * 1.4) / 2)), size = n === 0 && g === 0 ? 1 : Math.max(1, rint(Math.max(1, longest - 2), longest));
+    const longest = Math.min(5, 1 + Math.floor((g + hard * 1.4) / 2)), size = n === 0 && g === 0 ? 1 : Math.max(1, rint(Math.max(1, longest - 2), longest));
     let type = g === 0 ? 'road' : g === 1 ? 'water' : any(['road', 'road', 'water']);
     if (type === last && random() < 0.6) type = type === 'road' ? 'water' : 'road';
     last = type;
     for (let i = 0; i < (type === 'water' ? Math.min(size, 4) : size); i++) plan.push(type);
-    if (n > 0 && g > 0 && random() < 0.28 + n * 0.04) plan.push(world.gulls ? 'gulls' : world.yeti ? 'yeti' : world.sled ? 'sled' : world.ptero ? 'ptero' : 'rail');
+    if (n > 0 && g > 0 && random() < 0.28 + hard * 0.04) plan.push(world.gulls ? 'gulls' : world.yeti ? 'yeti' : world.sled ? 'sled' : world.ptero ? 'ptero' : 'rail');
     plan.push('grass');
-    if (random() < 0.6 - n * 0.06) plan.push('grass');
+    if (random() < 0.6 - hard * 0.06) plan.push('grass');
   }
   if (world.stampede) {
     const roads = plan.flatMap((type, i) => type === 'road' && i > 3 ? [i] : []);
@@ -1014,7 +1336,7 @@ function buildLevel(n) {
       if (i >= 0 && i < finishRow) {
         const next = clamp(path + rint(-2, 2), -EDGE + 1, EDGE - 1), lo = Math.min(path, next), hi = Math.max(path, next);
         const crowd = i === 0 || plan[i + 1] === 'water' ? 0 :   // never penned in on a river bank
-           previous === 'water' ? 0.07 : 0.13 + Math.min(n, 8) * 0.02;
+           previous === 'water' ? 0.07 : 0.13 + Math.min(hard, 8) * 0.02;
         for (let x = -EDGE; x <= EDGE; x++) if ((x < lo || x > hi) && random() < crowd) { row.blocked.add(x); row.innerProps.push({ key: any(world.block), x }); }
         path = next;
       }
@@ -1022,8 +1344,8 @@ function buildLevel(n) {
       for (const s of [1, -1]) for (let x = world.wide ? 8.1 : 7; x < 17; x += step) if (random() < (world.wide ? 0.8 : 0.5) && !(world.wide && i < 0)) row.outerProps.push({ key: any(world.outer), x: s * x });
     } else if (type === 'road') {
       dir = random() < 0.75 ? -dir : dir;
-      row.speed = dir * Math.min(7, (n === 0 && i < 5 ? 1.5 : rnd(1.7, 2.7)) + n * rnd(0.22, 0.42));
-      const kinds = [any(world.cars), any(world.cars)], gap = Math.max(3.4, 6.4 - n * 0.4);
+      row.speed = dir * Math.min(7, (n === 0 && i < 5 ? 1.5 : rnd(1.7, 2.7)) + hard * rnd(0.22, 0.42));
+      const kinds = [any(world.cars), any(world.cars)], gap = Math.max(3.4, 6.4 - hard * 0.4);
       for (let x = rnd(0, 2); ;) {
         const kind = any(kinds), thing = THINGS[kind], wait = gap + rnd(0, 3.5) + (random() < 0.2 ? 3 : 0);
         if (x + thing.len + gap * 0.8 > WRAP) break;
@@ -1038,16 +1360,16 @@ function buildLevel(n) {
       if (pads) {
         const next = clamp(path + rint(-1, 1), -EDGE + 1, EDGE - 1);
         row.pads = true;
-        for (let x = -EDGE; x <= EDGE; x++) if (x === path || x === next || random() < Math.max(0.25, 0.5 - n * 0.04)) {
+        for (let x = -EDGE; x <= EDGE; x++) if (x === path || x === next || random() < Math.max(0.25, 0.5 - hard * 0.04)) {
           const mesh = model(`pad-${world.pad}`, PADS[world.pad]); mesh.position.x = x; mesh.rotation.y = world.pad === 'lily' ? x * 1.7 : 0; row.group.add(mesh);
           row.items.push({ start: x + HALF, len: 1, mesh, pad: true });
         }
         path = next;
       } else {
         dir = -dir;
-        row.speed = dir * Math.min(3.4, rnd(1, 1.7) + n * 0.17);
+        row.speed = dir * Math.min(3.4, rnd(1, 1.7) + hard * 0.17);
         for (let x = 0; ;) {
-          const len = Math.max(2, Math.round((rnd(2.6, 4.4) - n * 0.15) * 2) / 2), wait = rnd(1.5, 2.2 + Math.min(n, 8) * 0.12);
+          const len = Math.max(2, Math.round((rnd(2.6, 4.4) - hard * 0.15) * 2) / 2), wait = rnd(1.5, 2.2 + Math.min(hard, 8) * 0.12);
           if (x + len + 1 > WRAP) break;
           const mesh = model(`ride-${world.ride}-${len}`, () => RIDES[world.ride](len)); if (row.speed < 0) mesh.rotation.y = Math.PI; row.group.add(mesh);
           row.items.push({ start: x + len / 2, len, mesh });
@@ -1175,6 +1497,9 @@ function buildLevel(n) {
     }
     previous = type;
   }
+  // Every cob can be fetched: wherever scenery has walled one in, clear its row.
+  corn = 0; feast = null; cobs = rows.reduce((sum, row) => sum + row.picks.filter(p => !p.gold).length, 0);
+  for (const row of rows) for (const pick of row.picks) if (!strollTo(pick.x, row.i)) { row.blocked.clear(); row.innerProps.length = 0; }
   // The coop, the landmark, and clear ground round them.
   for (const row of rows) if (row.i > finishRow && row.i < finishRow + 5) {
     row.innerProps = row.innerProps.filter(p => Math.abs(p.x) >= 9.5);
@@ -1253,7 +1578,7 @@ function build() {
   });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   scene.add(sun.target, new THREE.AmbientLight('#ffffff', PALETTE.mode === 'light' ? 0.75 : 0.95));
-  levelRoot = new THREE.Group(); scene.add(levelRoot);
+  levelRoot = new THREE.Group(); scene.add(levelRoot); floorShow = buildFloorShow();
   chicken = new THREE.Group(); chicken.rotation.order = 'YXZ'; scene.add(chicken);
   halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 20), new THREE.MeshBasicMaterial({ color: c('yellow', 0.35), transparent: true, opacity: 0.85 })); halo.rotation.x = -Math.PI / 2; scene.add(halo);   // finds the player at a glance
   egg = model('egg', PROPS.egg); egg.visible = false; scene.add(egg);
@@ -1289,6 +1614,7 @@ function build() {
   $('go').addEventListener('click', () => { _unlockSound(); if (state === 'title') startRound(); });
   $('surprise').addEventListener('click', () => { _unlockSound(); surprise(); });
   $('change').addEventListener('click', () => { if (state === 'over') backToTitle(); });
+  $('menu').addEventListener('click', () => { if (state === 'paused') backToTitle(); });
   showChoices();
 }
 
@@ -1334,7 +1660,8 @@ function screenInput(code) {
 
 function reset() {
   hush();
-  score = 0; lives = 3; corn = 0;
+  $('words').replaceChildren();
+  score = 0; lives = 3;
   for (const p of [feathers, puffs, bits, hearts]) p.clear();
   flyingHat.on = false; flyingHat.group.visible = false; egg.visible = false; chicken.visible = true;
   buildLevel(look.level);
@@ -1405,13 +1732,19 @@ function finish() {
   const joke = JOKES[jokeNumber++ % JOKES.length];
   $('clear-title').textContent = level % WORLDS.length === WORLDS.length - 1 ? 'EGG-STRAORDINARY!' : ['EGG-CELLENT!', 'CLUCKIN\' GOOD!', 'HOME TO ROOST!', 'WINNER WINNER!'][level % 4];
   $('joke-q').textContent = joke[0]; $('joke-a').textContent = joke[1];
-  $('next').textContent = level % WORLDS.length === WORLDS.length - 1 ? 'Every world crossed! Now do it FASTER' : `Next stop: ${worldName(level + 1)}`;
-  if (story) {
-    twang(0.6);
-    $('clear-title').textContent = story.farm ? 'JIM HITS THE ROAD!' : 'JIM FOUND HER!';
-    $('joke-q').textContent = story.farm ? 'He caught a ride on the delivery truck.' : 'He made it all the way to the sea...';
-    $('joke-a').textContent = story.farm ? 'Look out, California!' : '...and met his California hen!';
+  $('next').textContent = level % WORLDS.length === WORLDS.length - 1 ? 'Every world crossed! Now a little faster' : `Next stop: ${worldName(level + 1)}`;
+  if (cobs > 0 && corn === cobs) {
+    feast = { step: 0, beat: -1, leaps: 0 };
+    $('clear-title').textContent = 'CORN-GRATULATIONS!';
+    $('joke-q').textContent = cobs === 1 ? 'You found the only cob!' : `You found all ${cobs} cobs!`; $('joke-a').textContent = 'Everybody do the funky chicken!';
   }
+  if (story) { story.wait = feast ? BEAT * 20 : 0; if (!feast) introduceStory(); }   // Jim dances first, then his ending
+}
+function introduceStory() {
+  story.told = true; twang(feast ? 0 : 0.6);
+  $('clear-title').textContent = story.farm ? 'JIM HITS THE ROAD!' : 'JIM FOUND HER!';
+  $('joke-q').textContent = story.farm ? 'He caught a ride on the delivery truck.' : 'He made it all the way to the sea...';
+  $('joke-a').textContent = story.farm ? 'Look out, California!' : '...and met his California hen!';
 }
 
 function wantedHop() {
@@ -1428,7 +1761,8 @@ function update(dt) {
   if (wasPressed('flap') || (phase !== 'clear' && _stepPressed.has('Enter'))) flapAbout();
   if (wasPressed('crow')) crow();
   if (phase === 'clear') {
-    if (phaseTime > 0.7 && (wasPressed('action') || wasClicked(0))) { buildLevel(level + 1); flyingHat.on = flyingHat.group.visible = false; toast(worldName(level), world.hint); sound(440, 0.12, 'square', 880); }
+    if (story && !story.told && phaseTime > 0.7 + story.wait) introduceStory();
+    if (phaseTime > (feast ? 1.6 : 0.7) && (wasPressed('action') || wasClicked(0))) { buildLevel(level + 1); lives = Math.max(lives, 3); flyingHat.on = flyingHat.group.visible = false; toast(worldName(level), world.hint); sound(440, 0.12, 'square', 880); }
     return;
   }
   if (phase === 'dead') {
@@ -1480,7 +1814,8 @@ function update(dt) {
       pick.got = true; pick.mesh.visible = false;
       for (let k = 0; k < 10; k++) bits.add(pick.x, 0.5, -i, fx(2.5, -2.5), fx(5, 2), fx(2.5, -2.5), yel, 0.6, 0.7);
       if (pick.gold) { lives = Math.min(MAX_EGGS, lives + 1); say('EXTRA EGG!', pick.x, 1.6, -i, true); [660, 880, 1320].forEach((f, k) => { if (audible()) tone(_audio.currentTime + k * 0.08, f, 0.2, 'triangle', 0.14); }); score += 50; }
-      else { corn++; score += 25; say('+25', pick.x, 1.3, -i); sound(780, 0.09, 'triangle', 1400, 0.14); }
+      else { corn++; score += 25; say('+25', pick.x, 1.3, -i); sound(780, 0.09, 'triangle', 1400, 0.14);
+        if (corn === cobs) { say('ALL THE CORN!', pick.x, 2.2, -i, true); [784, 988, 1175, 1568].forEach((f, k) => { if (audible()) tone(_audio.currentTime + 0.1 + k * 0.08, f, 0.22, 'triangle', 0.13); }); } }
     }
   }
 }
@@ -1677,9 +2012,82 @@ function fly(p, dt, kind) {
   if (!alive) p.active = p.mesh.visible = false;
 }
 
+// ---- The funky chicken: a dance for finding every cob in a world --------------------------------
+const BEAT = 0.36, HOOK = [12, null, 12, 15, null, 12, 10, null, 7, null, 10, 12, null, null, 7, 10, 12, null, 12, 15, null, 17, 15, null, 12, 10, 7, null, 10, null, 12, null], GROOVE = [0, null, null, 0, null, 10, 12, null, 5, null, null, 5, null, 3, 5, 7];
+const danceTime = () => phaseTime - 0.7;
+// The Moon's blastoff waits for any dancing to finish.
+const launchTime = () => phase === 'clear' && world.stars ? phaseTime - 1.45 - (feast ? BEAT * 20 : 0) : -1;
+const dancing = () => Boolean(feast) && phase === 'clear' && danceTime() > 0 && !(story && danceTime() > story.wait) && launchTime() <= 0;
+function funk() {                                                // four notes to a second and a bit, always in step with the feet
+  const S = BEAT / 2, t = danceTime();
+  feast.step = Math.max(feast.step, Math.ceil(t / S));
+  for (; feast.step * S < t + 0.12; feast.step++) {
+    const n = feast.step, at = _audio.currentTime + n * S - t, semi = k => world.root * 2 ** (k / 12), tune = HOOK[n % 32], bass = GROOVE[n % 16];
+    if (tune !== null) tone(at, semi(tune), 0.13, 'square', 0.035);
+    if (bass !== null) tone(at, semi(bass - 24), 0.17, 'sawtooth', 0.075);
+    if (n % 2 === 0) tone(at, n % 4 ? 190 : 62, n % 4 ? 0.06 : 0.14, n % 4 ? 'square' : 'sine', n % 4 ? 0.05 : 0.3);
+    else tone(at, 7200, 0.03, 'square', 0.012);
+  }
+}
+function buildFloorShow() {
+  const group = new THREE.Group(), tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.47, 0.05, 0.47), new THREE.MeshBasicMaterial(), 52);
+  for (let i = 0; i < 52; i++) { tiles.setMatrixAt(i, new THREE.Matrix4().makeTranslation(Math.floor(i / 2) * 0.5 - 6.25, 0.02, i % 2 * 0.5 - 0.25)); tiles.setColorAt(i, DISCO[i % 5]); }
+  tiles.frustumCulled = false; group.add(tiles);
+  const dancers = [-3, -2.1, -1.2, 1.2, 2.1, 3].map(x => { const m = model('dancer', PROPS.dancer); m.userData.x = x; m.add(m.userData.smile = model('dancerSmile', PROPS.dancerSmile), m.userData.gasp = model('dancerGasp', PROPS.dancerGasp)); group.add(m); return m; });
+  const facets = new THREE.IcosahedronGeometry(0.3, 2), shades = new Float32Array(facets.attributes.position.count * 3);
+  for (let i = 0; i < shades.length / 9; i++) for (let j = 0; j < 3; j++) mix([white, steel, c('cyan', 0.5), c('magenta', 0.5)][i * 7 % 4], WHITE, 0.2).toArray(shades, (i * 3 + j) * 3);
+  facets.setAttribute('color', new THREE.BufferAttribute(shades, 3));
+  const ball = new THREE.Mesh(facets, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); ball.add(model('ballcord', () => [CY(0.015, 0.015, 6, steel, 0, 3.2, 0), CY(0.07, 0.07, 0.08, steel, 0, 0.31, 0)])); group.add(ball);
+  group.visible = false; scene.add(group);
+  return { group, tiles, dancers, ball };
+}
+function boogie(dt) {
+  const dance = dancing(), on = dance || Boolean(feast) && launchTime() > 0, { group, tiles, dancers, ball } = floorShow; group.visible = on;
+  if (!dance) parts.body.rotation.z = parts.head.rotation.z = 0;
+  if (!on) return;
+  const t = danceTime(), b = t / BEAT, m = b % 4, bar = Math.floor(b / 4), move = (bar + look.chicken) % 5, sway = Math.sin(b * Math.PI), bounce = Math.abs(sway), quick = Math.abs(Math.sin(b * Math.PI * 2));   // each chicken opens with its own favourite
+  if (dance) {
+    const go = { x: 0, y: bounce * 0.12, turn: 0, roll: 0, lean: 0, wings: [0.3, 0.3], legs: [0, 0], nod: 0, tilt: 0 };
+    if (move === 0) { go.wings = [quick * 1.5, quick * 1.5]; go.roll = sway * 0.16; go.lean = -0.12; go.nod = quick * 0.25; go.turn = sway * 0.3; }                 // the flap
+    else if (move === 1) { const side = Math.sin(b * Math.PI / 2); go.x = side * 0.5; go.roll = -side * 0.22; go.tilt = side * 0.35; go.wings = [side > 0 ? 1.9 : 0.2, side < 0 ? 1.9 : 0.2]; go.legs = [sway * 0.6, -sway * 0.6]; }   // side to side
+    else if (move === 2) { go.turn = m / 4 * Math.PI * 4; go.y = 0.12 + bounce * 0.2; go.wings = [1.6 + quick * 0.3, 1.6 + quick * 0.3]; go.nod = 0.35; }          // the spin
+    else if (move === 3) { go.turn = -Math.PI / 2; go.x = -0.55 + m / 4 * 1.1; go.y = 0; go.legs = [sway * 0.75, -sway * 0.75]; go.nod = -quick * 0.3; go.lean = 0.1; }   // the moonwalk
+    else if (m < 2) { go.y = 0; go.lean = -0.25; go.nod = -quick * 0.8; go.wings = [0.7, 0.7]; }                                                                   // peck, peck...
+    else { const k = (m - 2) / 2; go.y = Math.sin(k * Math.PI) * 0.95; go.turn = k * Math.PI * 2; go.wings = [2.1 + quick * 0.4, 2.1 + quick * 0.4]; go.legs = [0.8, -0.8]; go.nod = 0.4;   // ...and leap!
+      if (feast.leaps <= bar && state === 'playing') { feast.leaps = bar + 1; confetti(); bok(0.35); say('BOCK!', me.x, 2.6, -me.row, true); } }
+    const pose = feast.pose ??= { x: 0, roll: 0, lean: 0, nod: 0, tilt: 0, wings: [0, 0], legs: [0, 0], turn: me.turn }, ease = (from, to) => damp(from, to, 20, dt);
+    for (const key of ['x', 'roll', 'lean', 'nod', 'tilt']) pose[key] = ease(pose[key], go[key]);
+    for (const i of [0, 1]) { pose.wings[i] = ease(pose.wings[i], go.wings[i]); pose.legs[i] = ease(pose.legs[i], go.legs[i]); parts.wings[i].rotation.z = (i ? -1 : 1) * pose.wings[i]; parts.legs[i].rotation.x = pose.legs[i]; }
+    let turn = Math.PI + go.turn - pose.turn; turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2; pose.turn += turn * (1 - Math.exp(-20 * dt));
+    me.turn = chicken.rotation.y = pose.turn;
+    chicken.position.set(me.x + pose.x, 0.05 + go.y, -me.row);
+    parts.body.rotation.set(pose.lean, 0, pose.roll); parts.head.rotation.set(pose.nod, 0, pose.tilt);
+  }                                                             // (at a launch the corn has other things to look at)
+
+  // The finish line lights up, the corn joins in and a mirror ball comes down.
+  group.position.set(0, 0, -finishRow);
+  const beat = Math.floor(b);
+  if (beat !== feast.beat) { feast.beat = beat; for (let i = 0; i < 52; i++) tiles.setColorAt(i, DISCO[(Math.floor(i / 2) + (i % 2) * 2 + beat * 2) % 5]); tiles.instanceColor.needsUpdate = true; }
+  dancers.forEach((cob, i) => {
+    const x = me.x + cob.userData.x, pop = clamp((t - i * 0.07) * 4, 0, 1), side = i % 2 ? 1 : -1; cob.visible = Math.abs(x) < EDGE + 0.4 && pop > 0;
+    cob.scale.setScalar(Math.max(0.01, pop) * 1.2); cob.userData.smile.visible = dance; cob.userData.gasp.visible = !dance;
+    if (dance) {
+      cob.position.set(x + Math.sin(b * Math.PI / 2) * 0.12, 0.045 + Math.abs(Math.sin((b + (i % 2) / 2) * Math.PI)) * 0.22, 0);
+      cob.rotation.set(0, move === 2 ? m / 4 * Math.PI * 4 * side : sway * 0.35, sway * 0.2 * side);
+    } else {                                                     // the music stops: they gawp at him, jump, and watch him go
+      const up = launchTime() - 0.7 - Math.abs(cob.userData.x) * 0.05, look = THREE.MathUtils.smoothstep(up, 0, 0.45), jump = up > 0 && up < 0.3 ? Math.sin(up / 0.3 * Math.PI) * 0.22 : 0;
+      cob.position.set(damp(cob.position.x, x, 14, dt), damp(cob.position.y, 0.045, 14, dt) * (jump ? 0 : 1) + (jump && 0.045 + jump), 0);
+      let yaw = -Math.sign(cob.userData.x) * lerp(0.75, 0.3, look) - cob.rotation.y; yaw -= Math.round(yaw / (Math.PI * 2)) * Math.PI * 2;
+      cob.rotation.set(-0.55 * look, cob.rotation.y + yaw * (1 - Math.exp(-14 * dt)), damp(cob.rotation.z, 0, 14, dt));
+    }
+  });
+  ball.position.set(me.x, 2.3 + Math.exp(-t * 4) * 4, -1.15); ball.rotation.y = t * 1.6;
+  chicks.forEach((chick, i) => { chick.position.y = Math.abs(Math.sin((b + (i % 2) / 2) * Math.PI)) * 0.4; chick.rotation.set(0, sway * 0.5, sway * 0.2); });
+}
+
 // Jim's two endings. The farm: up on the roof of the delivery truck and away. The beach: love.
 function tellStory(dt) {
-  const { mesh, farm } = story, row = finishRow + 1, t = phaseTime - 0.7;
+  const { mesh, farm } = story, row = finishRow + 1, t = phaseTime - 0.7 - (story.wait ?? 0);
   if (phase !== 'clear') { if (!farm) mesh.position.y = Math.abs(Math.sin(clock * 3)) * 0.06; return; }
   if (farm) {
     const go = Math.max(0, t - 1), x = 3.4 + go * go * 2.2, k = clamp(t / 0.65, 0, 1), bump = go ? Math.abs(Math.sin(clock * 15)) * 0.04 : 0;
@@ -1838,7 +2246,7 @@ function draw(dt) {
   chicks.forEach((chick, i) => { chick.position.y = Math.abs(Math.sin(clock * (phase === 'clear' ? 9 : 4) + i)) * (phase === 'clear' ? 0.45 : 0.1); });
 
   // The chicken.
-  const air01 = me.t < 1 ? Math.sin(me.t * Math.PI) : 0, moonBlast = phase === 'clear' && world.stars && phaseTime > 1.45;
+  const air01 = me.t < 1 ? Math.sin(me.t * Math.PI) : 0, moonBlast = launchTime() > 0;
   const party = phase === 'clear' && !moonBlast ? Math.abs(Math.sin(clock * 7)) : 0;
   const rt = rowAt(me.row)?.type, ground = rt === 'road' || rt === 'trail' || rt === 'gulls' || rt === 'yeti' || rt === 'sled' || rt === 'ptero' ? -0.04 : 0;
   me.squash = damp(me.squash, 0, 11, dt); me.flap = damp(me.flap, 0, 6, dt);
@@ -1860,13 +2268,15 @@ function draw(dt) {
   const peck = air01 || party || proud || flurry || grub.on || moonBlast ? 0 : Math.max(0, Math.sin(clock * 1.7 + 2) - 0.86) * 5;
   parts.head.rotation.x = -peck * (onTitle ? 0.3 : 0.7) + Math.sin(me.squash * 6) * 0.1 + proud * 0.5 + warble * 0.03 - grub.head; parts.head.position.z = -0.24 - Math.abs(Math.sin(clock * 3)) * 0.03;
   parts.pupils.forEach((pupil, i) => { const j = Math.max(air01, me.squash) * 0.035; pupil.position.y = 0.34 + Math.sin(clock * 38 + i * 2) * j; pupil.position.z = -0.14 + Math.cos(clock * 31 + i) * j; });
+  const nap = CHICKENS[look.chicken].lid ?? 0.16, blink = Math.max(0, 1 - Math.abs(clock % 3.3 - 0.2) * 11, 1 - Math.abs(clock % 7.9 - 0.55) * 11);
+  parts.lids.forEach(lid => { lid.scale.y = Math.max(0.01, lerp(nap * (1 - Math.max(air01, me.squash)), 1, Math.max(blink, proud * 0.9))); lid.scale.x = lid.scale.z = lerp(0.66, 1, Math.min(1, lid.scale.y * 1.5)); lid.visible = lid.scale.y > 0.02; });
   if (HATS[look.hat].spin) parts.blade.rotation.y = clock * (6 + (air01 || moonBlast ? 30 : 0));
   if (parts.hat) parts.hat.position.y = 0.47 + Math.max(air01, flurry, proud * 0.6) * 0.08;
   if (CHICKENS[look.chicken].disco) { const t = clock * 2.2; parts.skin.color.copy(DISCO[Math.floor(t) % 5]).lerp(DISCO[Math.floor(t + 1) % 5], t % 1).lerp(WHITE, 0.15); }
 
   // The Moooon finale: celebrate, then ignite a butt-rocket and blast right out of view!
   if (moonBlast) {
-    const bt = phaseTime - 1.5, ign = clamp(bt / 0.65, 0, 1), lift = Math.max(0, bt - 0.65);
+    const bt = launchTime() - 0.05, ign = clamp(bt / 0.65, 0, 1), lift = Math.max(0, bt - 0.65);
     if (!moonLaunch.ignited && state === 'playing') {
       moonLaunch.ignited = true;
       sound(125, 0.25, 'sawtooth', 80, 0.12); noise(0.55, 0.15, 480);
@@ -1906,6 +2316,7 @@ function draw(dt) {
   if (parts.magazine) { parts.magazine.visible = grub.read > 0.05; parts.magazine.scale.setScalar(Math.max(0.01, grub.read)); parts.magazine.rotation.x = 0.35; }
   parts.body.position.y = -0.17 * grub.read; if (grub.read) parts.legs.forEach(leg => { leg.rotation.x = 1.3 * grub.read; });
   if (story) tellStory(dt);
+  boogie(dt);
 
   // The egg that brings the chicken back.
   egg.visible = phase === 'hatch';
@@ -1920,8 +2331,9 @@ function draw(dt) {
   if (onTitle) { const wide = innerWidth > 1000, side = wide ? 0.95 : 0; _v.set(side, 1.5, wide ? 4.1 : 6.5); eye.lerp(_v, 1 - Math.exp(-9 * dt)); _v.set(side, wide ? 0.95 : -0.5, 0); aim.lerp(_v, 1 - Math.exp(-9 * dt)); }
   else {
     const tx = clamp(me.x, -EDGE, EDGE) * 0.3, tz = -me.row + (phase === 'clear' ? 1.2 : -3.5), k = 1 - Math.exp(-5 * dt);
-    const close = story && !story.farm && phase === 'clear' && phaseTime > 0.7;          // lean in for the big moment
-    if (close) { aim.lerp(_v.set(3.1, 0, -finishRow + 0.35), k * 0.6); eye.lerp(_v.set(3.1 + offset.x * 0.5, offset.y * 0.46, -finishRow + 0.35 + offset.z * 0.56), k * 0.6); }
+    const close = story && !story.farm && phase === 'clear' && phaseTime > 0.7 + story.wait;          // lean in for the big moment
+    if (dancing() || feast && launchTime() > 0) { aim.lerp(_v.set(me.x, 0.25, -finishRow + 0.75), k * 0.7); eye.lerp(_v.set(me.x + offset.x * 0.3, offset.y * 0.33, -finishRow + 0.75 + offset.z * 0.78), k * 0.7); }
+    else if (close) { aim.lerp(_v.set(3.1, 0, -finishRow + 0.35), k * 0.6); eye.lerp(_v.set(3.1 + offset.x * 0.5, offset.y * 0.46, -finishRow + 0.35 + offset.z * 0.56), k * 0.6); }
     else { aim.lerp(_v.set(tx, 0, tz), k); eye.lerp(_v.set(tx + offset.x, offset.y, tz + offset.z), k); }
   }
   if (Math.abs(aim.z + me.row) > 14) { aim.set(0, 0, -me.row - 2.6); eye.copy(aim).add(offset); }
@@ -1949,7 +2361,7 @@ function draw(dt) {
   const fillPct = Math.round(clamp(furthest / finishRow, 0, 1) * 1000) / 10;
   if (shownFill !== fillPct) { shownFill = fillPct; elFill.style.width = `${fillPct}%`; }
   if (shownEggs !== lives) { shownEggs = lives; elEggs.innerHTML = '<i></i>'.repeat(Math.max(0, lives)); }
-  if (shownCorn !== corn) { shownCorn = corn; elCorn.textContent = corn; }
+  const cornText = `${corn}/${cobs}`; if (shownCorn !== cornText) { shownCorn = cornText; elCorn.textContent = cornText; }
 }
 
 // =============================================================================
@@ -2006,6 +2418,7 @@ function frame() {
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing');
     else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+    else if (typeof screenInput === 'function') [..._pressed].some(code => screenInput(code));
   } else if (wasPressed('pause')) {
     show('paused');
   } else {
